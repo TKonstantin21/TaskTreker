@@ -1,0 +1,201 @@
+// TaskTreker — Prisma schema
+// Этап A (MVP): User, Project, Issue, ChecklistItem, Label, SavedView, Settings.
+// Этап B добавил Session; этап C — Comment/Activity/IssueLink, этап D — Sprint/TimeEntry/Template.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum IssueStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+  CANCELED
+}
+
+enum IssueType {
+  TASK
+  FEATURE
+  BUG
+  CHORE
+}
+
+enum Priority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+  LOWEST
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  name         String      @default("me")
+  passwordHash String? // argon2id; null — пароль ещё не задан
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  projects     Project[]
+  savedViews   SavedView[]
+  settings     Settings?
+  sessions     Session[]
+}
+
+// Сессия авторизации: в cookie лежит подписанный токен, в БД — только его хэш.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  userAgent String?
+  ip        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Settings {
+  id               String   @id @default("default")
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme            String   @default("system") // system | light | dark
+  compactCards     Boolean  @default(false)
+  boardSort        String   @default("manual") // manual | priority | dueDate | updatedAt
+  defaultProjectId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  key         String   @unique // "ACM", uppercase, 2..8 символов
+  name        String
+  description String?
+  color       String   @default("#6366f1")
+  repoUrl     String? // путь или URL репозитория — подставляется в промпт
+  stackNotes  String? // краткое описание стека — подставляется в промпт
+  wipLimit    Int?
+  archived    Boolean  @default(false)
+  position    Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  issues      Issue[]
+  savedViews  SavedView[]
+
+  @@index([archived, position])
+}
+
+model Issue {
+  id          String      @id @default(cuid())
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number      Int // 1,2,3 внутри проекта
+  key         String      @unique // "ACM-12"
+  title       String
+  description String? // Markdown
+  type        IssueType   @default(TASK)
+  status      IssueStatus @default(BACKLOG)
+  priority    Priority    @default(MEDIUM)
+  position    Float       @default(1000) // дробная сортировка для drag & drop
+  estimateMin Int? // оценка в минутах, кратно 5
+  dueDate     DateTime?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  labels      Label[]     @relation("IssueLabels")
+  checklist   ChecklistItem[]
+  comments    Comment[]
+  activity    Activity[]
+  linksFrom   IssueLink[] @relation("linksFrom")
+  linksTo     IssueLink[] @relation("linksTo")
+
+  @@unique([projectId, number])
+  @@index([status])
+  @@index([projectId, position])
+  @@index([dueDate])
+}
+
+model ChecklistItem {
+  id       String  @id @default(cuid())
+  issueId  String
+  issue    Issue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  text     String
+  done     Boolean @default(false)
+  position Int     @default(0)
+
+  @@index([issueId, position])
+}
+
+model Label {
+  id        String   @id @default(cuid())
+  name      String   @unique // нормализованное имя
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+  issues    Issue[]  @relation("IssueLabels")
+}
+
+model SavedView {
+  id        String   @id @default(cuid())
+  name      String
+  filters   String   @default("{}") // JSON: сериализованный IssueFilter
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+}
+enum LinkType {
+  BLOCKS
+  BLOCKED_BY
+  RELATES_TO
+  DUPLICATES
+}
+
+
+model Comment {
+  id        String   @id @default(cuid())
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author    String   @default("me")
+  body      String
+  createdAt DateTime @default(now())
+  editedAt  DateTime?
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actor     String   @default("me")
+  field     String
+  fromValue String?
+  toValue   String?
+  meta      String?
+  createdAt DateTime @default(now())
+  @@index([issueId, createdAt])
+}
+
+model IssueLink {
+  id       String   @id @default(cuid())
+  type     LinkType
+  fromId   String
+  from     Issue    @relation("linksFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId     String
+  to       Issue    @relation("linksTo", fields: [toId], references: [id], onDelete: Cascade)
+  @@unique([fromId, toId, type])
+}
