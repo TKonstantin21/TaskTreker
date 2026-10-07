@@ -98,8 +98,10 @@ export function useHotkeys(map: HotkeyMap, enabled = true) {
         return;
       }
 
-      // Первая клавиша двухклавишной комбинации.
-      const next = Object.keys(mapRef.current).find((key) => key.endsWith(" ") && key.startsWith(`${combo} `));
+      // Первая клавиша двухклавишной комбинации: в карте есть ключ вида "g d".
+      const next = Object.keys(mapRef.current).find(
+        (key) => key.includes(" ") && key.startsWith(`${combo} `),
+      );
       if (next) {
         chordPrefix = combo;
         if (resetTimer) clearTimeout(resetTimer);

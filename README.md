@@ -92,15 +92,17 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 |---|---|
 | `npm run dev` | dev-сервер на `:3000` |
 | `npm run build` / `npm start` | production-сборка и запуск |
-| `npm run verify` | **приёмка изменений**: `typecheck` + `lint` + `test` |
+| `npm run verify` | **приёмка изменений**: `typecheck` + `lint` + `test:coverage` (порог 80 % по `src/lib`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
-| `npm run test` / `npm run test:watch` | Vitest (37 тестов: quick-add, промпт, позиции, статусы, auth) |
+| `npm run test` / `npm run test:watch` | Vitest без покрытия (115 тестов) |
+| `npm run test:coverage` | тесты + отчёт покрытия по `src/lib` (`coverage/`) |
 | `npm run db:migrate` | `prisma migrate dev` — применить миграции |
 | `npm run db:seed` | демо-данные |
 | `npm run db:reset` | сброс и пересоздание базы |
 | `npm run db:studio` | Prisma Studio |
-| `npm run db:backup` | бэкап SQLite (`scripts/backup.ts`) |
+| `npm run db:backup` | бэкап SQLite в `backups/` (`scripts/backup.ts`) |
+| `npm run docs:api` | перегенерировать `docs/API.md` из Zod-схем |
 
 ## Структура
 
@@ -111,6 +113,8 @@ src/
   lib/            чистая логика: quick-add, prompt, validation, constants, filter-params
   server/services слой данных поверх Prisma: issues, projects, labels, comments, links, activity
 prisma/           schema.prisma, миграции, seed
+scripts/          backup.ts (бэкап SQLite), gen-api-docs.ts (docs/API.md)
+.github/          CI: npm run verify + npm run build
 docs/SPEC.md      техническое задание (этапы 0–4)
 tests/            Vitest
 ```
@@ -118,10 +122,13 @@ tests/            Vitest
 ## Документация
 
 - [`docs/SPEC.md`](docs/SPEC.md) — ТЗ: форматы данных, API, сценарии, план этапов и приёмка.
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — деплой: сборка, автозапуск, обратный прокси, бэкапы, откат миграций.
+- [`docs/API.md`](docs/API.md) — OpenAPI-схема `/api/v1` (генерируется из Zod-схем: `npm run docs:api`).
 - [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) — известные ограничения и долги.
 
 ## Статус реализации
 
-Реализованы этапы 1–2 ТЗ: проекты, доска/список, фильтры, быстрое добавление, промпт,
-чек-листы, метки, комментарии, активность, связи, REST API, авторизация.
-Этапы 3–4 (спринты, тайм-трекинг, отчёты, импорт/экспорт) — см. `docs/KNOWN_ISSUES.md`.
+Этапы 0–1 ТЗ сданы (тег `v1.0.0-stage1`): проекты, доска/список, фильтры, быстрое добавление,
+промпт, чек-листы, метки, REST API, авторизация. Этап 2 закрыт частично — комментарии, лента
+активности и связи работают, импорт/экспорт не реализован. Этапы 3–4 (спринты, тайм-трекинг,
+отчёты) не начаты. Подробности — `docs/KNOWN_ISSUES.md`.
