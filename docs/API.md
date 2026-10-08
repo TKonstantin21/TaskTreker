@@ -5,7 +5,7 @@
 
 - Базовый путь: `/api/v1`.
 - Аутентификация: сессионная cookie `tt_session`; без неё — `401 UNAUTHORIZED` (кроме `GET /healthz`).
-- Успешные ответы обёрнуты в `{ "data": ... }`; исключения — `GET /healthz` и `GET /issues/{key}/prompt.md` (чистый текст).
+- Успешные ответы обёрнуты в `{ "data": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md` и `GET /reports/summary?format=md` (чистый текст).
 - Тела запросов валидируются схемами из `src/lib/validation.ts`; они же лежат в `components.schemas`.
 
 ## Формат ошибок (SPEC 6.3)
@@ -51,6 +51,15 @@
 | GET | `/issues/{key}/links` | Связи задачи с другими задачами | cookie | `массив связей` |
 | POST | `/issues/{key}/links` | Связать задачу с другой (BLOCKS, BLOCKED_BY, RELATES_TO, DUPLICATES) | cookie | `{ link }` |
 | DELETE | `/links/{id}` | Удалить связь | cookie | `{ id, deleted: true }` |
+| GET | `/sprints` | Спринты проекта: активный, запланированные, завершённые | cookie | `{ sprints }` |
+| POST | `/sprints` | Создать спринт (один активный на проект) | cookie | `{ sprint }` |
+| GET | `/sprints/{id}` | Спринт по идентификатору, со статистикой и составом | cookie | `{ sprint }` |
+| PATCH | `/sprints/{id}` | Изменить спринт (название, цель, даты) | cookie | `{ sprint }` |
+| DELETE | `/sprints/{id}` | Удалить спринт (только незапущенный) | cookie | `{ deleted: true }` |
+| POST | `/sprints/{id}/close` | Жизненный цикл спринта: start фиксирует состав, close закрывает, reopen переоткрывает | cookie | `{ sprint }` |
+| GET | `/issues/{key}/timer` | Активный таймер пользователя (один на пользователя) | cookie | `{ timer } — null, если таймер не запущен` |
+| POST | `/issues/{key}/timer` | Запустить таймер на задаче или остановить текущий (stop — без привязки к задаче) | cookie | `{ timer } при `start`, `{ entry }` при `stop`` |
+| GET | `/reports/summary` | Сводка отчёта за период: статусы, типы, метки, время vs оценки, затяжные и «застрявшие» | cookie | `{ report }` |
 | GET | `/labels` | Список меток | cookie | `{ labels }` |
 | POST | `/labels` | Создать метку | cookie | `{ label }` |
 | GET | `/projects` | Список проектов | cookie | `{ projects }` |
@@ -96,6 +105,15 @@
     },
     {
       "name": "Связи"
+    },
+    {
+      "name": "Спринты"
+    },
+    {
+      "name": "Время"
+    },
+    {
+      "name": "Отчёты"
     },
     {
       "name": "Метки"
@@ -729,6 +747,125 @@
         ],
         "additionalProperties": false
       },
+      "CreateSprint": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "endsAt": {
+            "$ref": "#/properties/startsAt"
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "startsAt",
+          "endsAt"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateSprint": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "endsAt": {
+            "$ref": "#/properties/startsAt"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CloseSprint": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NEXT_SPRINT",
+                  "BACKLOG",
+                  "KEEP"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TimerAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
       "QuickAddIssueBody": {
         "type": "object",
         "required": [
@@ -782,6 +919,32 @@
         "properties": {
           "archived": {
             "type": "boolean"
+          }
+        }
+      },
+      "SprintActionBody": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "description": "Управление жизненным циклом спринта: start фиксирует состав, close требует decision по незакрытым задачам, reopen возвращает спринт в работу",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "close",
+              "reopen"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "NEXT_SPRINT",
+              "BACKLOG",
+              "KEEP"
+            ],
+            "description": "Что сделать с незакрытыми задачами при `close` (обязателен, если есть незакрытые)"
           }
         }
       }
@@ -1663,9 +1826,540 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "Идентификатор связи",
+            "description": "Идентификатор связи или спринта",
             "schema": {
               "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/sprints": {
+      "get": {
+        "summary": "Спринты проекта: активный, запланированные, завершённые",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ sprints }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ sprints }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "description": "Ключ проекта",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Создать спринт (один активный на проект)",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "{ sprint }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ sprint }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSprint"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sprints/{id}": {
+      "get": {
+        "summary": "Спринт по идентификатору, со статистикой и составом",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ sprint }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ sprint }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Идентификатор связи или спринта",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Изменить спринт (название, цель, даты)",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ sprint }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ sprint }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Идентификатор связи или спринта",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSprint"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Удалить спринт (только незапущенный)",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ deleted: true }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ deleted: true }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Идентификатор связи или спринта",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/sprints/{id}/close": {
+      "post": {
+        "summary": "Жизненный цикл спринта: start фиксирует состав, close закрывает, reopen переоткрывает",
+        "tags": [
+          "Спринты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ sprint }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ sprint }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Идентификатор связи или спринта",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprintActionBody"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{key}/timer": {
+      "get": {
+        "summary": "Активный таймер пользователя (один на пользователя)",
+        "tags": [
+          "Время"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ timer } — null, если таймер не запущен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ timer } — null, если таймер не запущен"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Ключ задачи или проекта, например ACM-12",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Запустить таймер на задаче или остановить текущий (stop — без привязки к задаче)",
+        "tags": [
+          "Время"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ timer } при start, { entry } при stop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ timer } при start, { entry } при stop"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Ключ задачи или проекта, например ACM-12",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimerAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/summary": {
+      "get": {
+        "summary": "Сводка отчёта за период: статусы, типы, метки, время vs оценки, затяжные и «застрявшие»",
+        "tags": [
+          "Отчёты"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ report }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ report }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "description": "Ключ проекта; без него — по всем проектам",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Начало периода, `YYYY-MM-DD` (по умолчанию — месяц назад)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Конец периода, `YYYY-MM-DD` (по умолчанию — сегодня)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "stuckDays",
+            "in": "query",
+            "required": false,
+            "description": "Порог «застрявших» задач в статусе «В работе», дней (по умолчанию 3)",
+            "schema": {
+              "type": "integer",
+              "default": 3
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "`md` — отдать отчётом файлом в Markdown (SPEC 7.3.3), вместо JSON",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "md"
+              ]
             }
           }
         ]

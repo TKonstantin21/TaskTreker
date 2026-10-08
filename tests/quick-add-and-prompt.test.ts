@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQuickAdd, describeTokens } from "@/lib/quick-add";
+import { parseQuickAdd, describeTokens, templateToQuickAddLine } from "@/lib/quick-add";
 import { normalizeLabelName, normalizeProjectKey, isValidProjectKey } from "@/lib/labels";
 import { buildPrompt } from "@/lib/prompt";
 import type { PromptIssue, PromptProject } from "@/lib/prompt";
@@ -131,5 +131,46 @@ describe("prompt builder (SPEC 7.1.9)", () => {
       { ...project, repoUrl: null, stackNotes: null },
     );
     expect(prompt).toContain("ACM-12");
+  });
+});
+
+describe("templateToQuickAddLine (SPEC 7.3.4)", () => {
+  it("собирает строку, которую парсер разбирает обратно в те же поля", () => {
+    const line = templateToQuickAddLine({
+      title: "Ревью платежного модуля",
+      body: "Проверить вебхуки и возвраты.",
+      type: "BUG",
+      labels: ["Backend", "#важное"],
+    });
+
+    const parsed = parseQuickAdd(line);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.title).toBe("Ревью платежного модуля");
+    expect(parsed.value.type).toBe("BUG");
+    expect(parsed.value.labels).toEqual(["backend", "важное"]);
+    expect(parsed.value.description).toBe("Проверить вебхуки и возвраты.");
+  });
+
+  it("опускает пустые части: без описания, меток и типа", () => {
+    expect(templateToQuickAddLine({ title: "Дежурство" })).toBe("Дежурство");
+    expect(
+      templateToQuickAddLine({ title: "  Дежурство  ", body: "  ", labels: [] }),
+    ).toBe("Дежурство");
+    // Тип TASK тоже попадает строку — парсер вернёт его без изменений.
+    expect(templateToQuickAddLine({ title: "Дежурство", type: "TASK" })).toBe("Дежурство TASK");
+  });
+
+  it("сохраняет многострочное описание после разделителя --", () => {
+    const line = templateToQuickAddLine({
+      title: "Релиз",
+      body: "1. Собрать\n2. Задеплоить",
+      type: "CHORE",
+    });
+    const parsed = parseQuickAdd(line);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.description).toBe("1. Собрать\n2. Задеплоить");
+    expect(parsed.value.type).toBe("CHORE");
   });
 });

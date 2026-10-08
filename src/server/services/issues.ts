@@ -4,6 +4,7 @@ import { AppError } from "@/lib/errors";
 import { colorForLabel, normalizeLabelList } from "@/lib/labels";
 import { canTransition, PRIORITY_WEIGHT, POSITION_STEP, type IssueStatusCode } from "@/lib/constants";
 import { computePosition } from "@/lib/position";
+import { assertSprintEditable } from "@/lib/sprints";
 import {
   createIssueSchema,
   updateIssueSchema,
@@ -22,6 +23,10 @@ export const ISSUE_INCLUDE = {
     select: { id: true, text: true, done: true, position: true },
     orderBy: { position: "asc" },
   },
+  sprint: { select: { id: true, name: true, closedAt: true } },
+  // Затраченное время — сумма TimeEntry (SPEC 7.3.2, критерий №2).
+  timeEntries: { select: { minutes: true, startedAt: true, endedAt: true } },
+  _count: { select: { comments: true, linksFrom: true, linksTo: true } },
 } satisfies Prisma.IssueInclude;
 
 export type IssueRecord = Prisma.IssueGetPayload<{ include: typeof ISSUE_INCLUDE }>;
@@ -40,12 +45,17 @@ export type IssueDto = {
   priority: IssueRecord["priority"];
   position: number;
   estimateMin: number | null;
+  /** Сумма TimeEntry.minutes (SPEC 7.3.2). */
   spentMin: number;
   dueDate: string | null;
   startedAt: string | null;
   completedAt: string | null;
-  sprintId: null;
-  sprintName: null;
+  sprintId: string | null;
+  sprintName: string | null;
+  /** Закрыт ли спринт задачи: закрытый спринт — read-only (SPEC 7.3.1). */
+  sprintClosed: boolean;
+  /** Активный (незавершённый) таймер по задаче, если он идёт. */
+  activeTimerStartedAt: string | null;
   labels: { id: string; name: string; color: string }[];
   checklist: { id: string; text: string; done: boolean }[];
   commentCount: number;
@@ -54,8 +64,21 @@ export type IssueDto = {
   updatedAt: string;
 };
 
-/** Стабильный контракт DTO: поля будущих этапов заполняются заглушками. */
+/** Суммы и активный таймер из связанных TimeEntry. */
+function timeSummary(entries: { minutes: number; startedAt: Date; endedAt: Date | null }[]) {
+  let spentMin = 0;
+  let activeTimerStartedAt: Date | null = null;
+  for (const entry of entries) {
+    spentMin += entry.minutes;
+    if (!entry.endedAt && (!activeTimerStartedAt || entry.startedAt < activeTimerStartedAt)) {
+      activeTimerStartedAt = entry.startedAt;
+    }
+  }
+  return { spentMin, activeTimerStartedAt };
+}
+
 export function toIssueDto(issue: IssueRecord): IssueDto {
+  const { spentMin, activeTimerStartedAt } = timeSummary(issue.timeEntries);
   return {
     id: issue.id,
     key: issue.key,
@@ -70,16 +93,18 @@ export function toIssueDto(issue: IssueRecord): IssueDto {
     priority: issue.priority,
     position: issue.position,
     estimateMin: issue.estimateMin,
-    spentMin: 0,
+    spentMin,
     dueDate: issue.dueDate ? issue.dueDate.toISOString() : null,
     startedAt: issue.startedAt ? issue.startedAt.toISOString() : null,
     completedAt: issue.completedAt ? issue.completedAt.toISOString() : null,
-    sprintId: null,
-    sprintName: null,
+    sprintId: issue.sprint?.id ?? null,
+    sprintName: issue.sprint?.name ?? null,
+    sprintClosed: issue.sprint?.closedAt != null,
+    activeTimerStartedAt: activeTimerStartedAt ? activeTimerStartedAt.toISOString() : null,
     labels: issue.labels.map((label) => ({ id: label.id, name: label.name, color: label.color })),
     checklist: issue.checklist.map((item) => ({ id: item.id, text: item.text, done: item.done })),
-    commentCount: 0,
-    linkCount: 0,
+    commentCount: issue._count.comments,
+    linkCount: issue._count.linksFrom + issue._count.linksTo,
     createdAt: issue.createdAt.toISOString(),
     updatedAt: issue.updatedAt.toISOString(),
   };
@@ -213,6 +238,8 @@ function statusSideEffects(from: IssueStatusCode, to: IssueStatusCode, now: Date
 export async function updateIssueByKey(key: string, patch: UpdateIssueInput): Promise<IssueDto> {
   const data = parseOrThrow(updateIssueSchema.safeParse(patch), "Некорректные данные задачи");
   const issue = await getIssueByKey(key);
+  // Закрытый спринт read-only (SPEC 7.3.1, критерий №1).
+  assertSprintEditable(issue.sprint);
   const now = new Date();
 
   const updateData: Prisma.IssueUpdateInput = {};
@@ -259,6 +286,7 @@ export async function updateIssueByKey(key: string, patch: UpdateIssueInput): Pr
 /** Перенос карточки: статус + позиция. Основной путь для drag & drop. */
 export async function moveIssue(key: string, status: IssueStatusCode, position: number): Promise<IssueDto> {
   const issue = await getIssueByKey(key);
+  assertSprintEditable(issue.sprint);
   const now = new Date();
 
   if (!canTransition(issue.status, status)) throw AppError.transition(issue.status, status);
@@ -351,6 +379,7 @@ export async function positionForDrop(
 
 export async function deleteIssueByKey(key: string): Promise<void> {
   const issue = await getIssueByKey(key);
+  assertSprintEditable(issue.sprint);
   await prisma.issue.delete({ where: { id: issue.id } });
 }
 
@@ -361,10 +390,16 @@ export async function bulkUpdateIssues(
   const data = parseOrThrow(updateIssueSchema.safeParse(patch), "Некорректные данные задачи");
 
   const result = await prisma.$transaction(async (tx) => {
-    const issues = await tx.issue.findMany({ where: { key: { in: keys.map((k) => k.toUpperCase()) } } });
+    const issues = await tx.issue.findMany({
+      where: { key: { in: keys.map((k) => k.toUpperCase()) } },
+      include: { sprint: { select: { closedAt: true } } },
+    });
 
     let updated = 0;
     for (const issue of issues) {
+      // Задачи закрытого спринта не редактируются без переоткрытия —
+      // в массовом обновлении они просто пропускаются (SPEC 7.3.1).
+      if (issue.sprint?.closedAt) continue;
       const updateData: Prisma.IssueUpdateInput = {};
       if (data.status !== undefined && data.status !== issue.status) {
         if (!canTransition(issue.status, data.status)) continue;

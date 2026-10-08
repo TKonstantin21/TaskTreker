@@ -274,6 +274,32 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddPa
   };
 }
 
+/** Минимальная форма шаблона для сборки строки быстрого добавления. */
+export type QuickAddTemplateLike = {
+  title: string;
+  body?: string | null;
+  type?: string | null;
+  labels?: readonly string[];
+};
+
+/**
+ * Строка быстрого добавления из шаблона (SPEC 7.3.4):
+ * `title #labels TYPE -- body`. Разбор вернёт те же заголовок, метки,
+ * тип и описание, что и у шаблона.
+ */
+export function templateToQuickAddLine(template: QuickAddTemplateLike): string {
+  const parts: string[] = [template.title.replace(/\s+/g, " ").trim()];
+  for (const raw of template.labels ?? []) {
+    const label = normalizeLabelName(raw);
+    if (label) parts.push(`#${label}`);
+  }
+  const typeKey = (template.type ?? "").trim().toUpperCase();
+  if (typeKey.length > 0 && TYPE_ALIASES[typeKey]) parts.push(typeKey);
+  const body = (template.body ?? "").trim();
+  if (body.length > 0) parts.push(`-- ${body}`);
+  return parts.join(" ");
+}
+
 /** Человеческое описание распознанных токенов для предпросмотра. */
 export function describeTokens(result: QuickAddResult): string[] {
   const parts: string[] = [];

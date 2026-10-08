@@ -1,0 +1,39 @@
+{
+  "name": "TaskTreker — трекер задач для вайбкодера",
+  "short_name": "TaskTreker",
+  "description": "Задача = готовый промпт для ИИ-агента: доска, таймеры, отчёты и шаблоны.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ru",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Новая задача",
+      "short_name": "Задача",
+      "url": "/?new=1"
+    },
+    {
+      "name": "Отчёты",
+      "short_name": "Отчёты",
+      "url": "/reports"
+    }
+  ]
+}

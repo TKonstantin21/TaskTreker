@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger, MenuItem, MenuLabel, MenuSepar
 import { Badge } from "@/components/ui/primitives";
 import { Input } from "@/components/ui/input";
 import { cn, todayISODate } from "@/lib/utils";
+import type { SprintState } from "@/lib/sprints";
 import { actionCreateLabel } from "@/app/actions";
 import { useToast } from "@/components/ui/toast";
 
@@ -24,16 +25,19 @@ function TriggerButton({
   children,
   className,
   title,
+  disabled,
 }: {
   children: React.ReactNode;
   className?: string;
   title?: string;
+  disabled?: boolean;
 }) {
   return (
     <PopoverTrigger asChild>
       <button
         type="button"
         title={title}
+        disabled={disabled}
         className={cn(
           "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-sm hover:bg-surface-2",
           className,
@@ -402,6 +406,73 @@ export function LabelPicker({
             ))
           )}
         </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const SPRINT_STATE_TITLES: Record<SprintState, string> = {
+  planned: "план",
+  active: "идёт",
+  closed: "закрыт",
+};
+
+/**
+ * Выбор спринта задачи (SPEC 7.3.1): «Не в спринте» + спринты проекта с
+ * состоянием. Закрытый спринт — read-only, закрытые спринты недоступны как цель.
+ */
+export function SprintSelect({
+  sprints,
+  value,
+  sprintName,
+  disabled,
+  onChange,
+}: {
+  sprints: { id: string; name: string; state: SprintState }[];
+  value: string | null;
+  sprintName?: string | null;
+  /** Задача состоит в закрытом спринте — изменение запрещено. */
+  disabled?: boolean;
+  onChange: (sprintId: string | null) => void;
+}) {
+  return (
+    <Popover>
+      <TriggerButton
+        title={disabled ? "Спринт закрыт — переоткройте его, чтобы менять задачу" : "Спринт"}
+        disabled={disabled}
+        className="min-w-[130px]"
+      >
+        <span className={cn("truncate", !value && "text-muted-foreground")}>
+          {value ? sprintName ?? "Спринт" : "Не в спринте"}
+        </span>
+      </TriggerButton>
+      <PopoverContent className="min-w-56">
+        <MenuLabel>Спринт</MenuLabel>
+        <MenuItem active={!value} onClick={() => value !== null && onChange(null)}>
+          Не в спринте
+        </MenuItem>
+        <MenuSeparator />
+        {sprints.length === 0 ? (
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            Спринтов пока нет — создайте их на доске проекта.
+          </p>
+        ) : (
+          sprints.map((sprint) => (
+            <MenuItem
+              key={sprint.id}
+              active={sprint.id === value}
+              disabled={sprint.state === "closed"}
+              title={sprint.state === "closed" ? "Спринт закрыт" : undefined}
+              onClick={() => sprint.id !== value && onChange(sprint.id)}
+            >
+              <span className="flex-1 truncate">{sprint.name}</span>
+              <span className="text-[10px] text-muted-foreground">
+                {SPRINT_STATE_TITLES[sprint.state]}
+              </span>
+              {sprint.id === value ? <Check size={13} aria-hidden /> : null}
+            </MenuItem>
+          ))
+        )}
       </PopoverContent>
     </Popover>
   );

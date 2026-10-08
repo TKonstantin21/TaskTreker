@@ -35,6 +35,16 @@ export function CommentThread({ issueKey, comments }: Props) {
   );
 
   const [deletePendingId, setDeletePendingId] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState("");
+  const [draftPreview, setDraftPreview] = React.useState(false);
+
+  // После успешной отправки очищаем черновик (включая предпросмотр).
+  React.useEffect(() => {
+    if (addState?.ok) {
+      setDraft("");
+      setDraftPreview(false);
+    }
+  }, [addState]);
 
   const handleDelete = async (commentId: string) => {
     if (!confirm("Удалить комментарий?")) return;
@@ -88,18 +98,67 @@ export function CommentThread({ issueKey, comments }: Props) {
       )}
 
       <form action={addAction} className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-muted-foreground">Комментарий · Markdown</span>
+          <div
+            className="ml-auto flex overflow-hidden rounded-md border border-border"
+            role="group"
+            aria-label="Режим редактора комментария"
+          >
+            <button
+              type="button"
+              aria-pressed={!draftPreview}
+              onClick={() => setDraftPreview(false)}
+              className={`px-2 py-0.5 text-[11px] transition-colors ${
+                !draftPreview ? "bg-surface-2 font-medium" : "text-muted-foreground hover:bg-surface-2"
+              }`}
+            >
+              Правка
+            </button>
+            <button
+              type="button"
+              aria-pressed={draftPreview}
+              onClick={() => setDraftPreview(true)}
+              className={`border-l border-border px-2 py-0.5 text-[11px] transition-colors ${
+                draftPreview ? "bg-surface-2 font-medium" : "text-muted-foreground hover:bg-surface-2"
+              }`}
+            >
+              Предпросмотр
+            </button>
+          </div>
+        </div>
+
         <textarea
           name="body"
           rows={3}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
           placeholder="Написать комментарий (Markdown поддерживается)"
-          className="w-full resize-y rounded-md border border-border bg-background/60 p-2 text-sm outline-none focus:border-accent"
-          required
+          className={`w-full resize-y rounded-md border border-border bg-background/60 p-2 text-sm outline-none focus:border-accent ${
+            draftPreview ? "hidden" : ""
+          }`}
         />
+        {draftPreview ? (
+          <div className="min-h-[72px] rounded-md border border-border bg-background/60 p-2 text-sm">
+            {draft.trim().length > 0 ? (
+              <div className="prose prose-sm max-w-none dark:prose-invert prose-p:my-1 prose-ul:my-1 prose-ol:my-1">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Черновик пуст — напишите текст.</p>
+            )}
+          </div>
+        ) : null}
+
         {addState && !addState.ok && addState.error ? (
           <p className="text-xs text-destructive">{addState.error}</p>
         ) : null}
         <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={addPending}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={addPending || draft.trim().length === 0}
+          >
             <Send size={14} className="mr-1" />
             Отправить
           </Button>

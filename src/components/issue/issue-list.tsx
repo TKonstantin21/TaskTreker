@@ -21,6 +21,7 @@ import { Badge, EmptyState } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { StatusSelect } from "@/components/issue/property-selects";
 import { useToast } from "@/components/ui/toast";
+import { useHotkeys } from "@/lib/keyboard";
 import { actionBulkUpdateIssues, actionMoveIssue } from "@/app/actions";
 import { formatDate, formatMinutes, isOverdue, plural } from "@/lib/utils";
 import type { IssueDto } from "@/server/services/issues";
@@ -37,6 +38,7 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
   const toast = useToast();
   const [issues, setIssues] = React.useState(initialIssues);
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+  const [focusIndex, setFocusIndex] = React.useState<number | null>(null);
   const [scrollTop, setScrollTop] = React.useState(0);
   const [viewportHeight, setViewportHeight] = React.useState(600);
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -69,6 +71,20 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
   const toggleAll = () => {
     setSelected((prev) => (prev.size === total ? new Set() : new Set(issues.map((issue) => issue.key))));
   };
+
+  // Фокус клавиатурой (SPEC, этап 4): j/k — по строкам, x — отметить строку.
+  const activeIndex =
+    focusIndex === null ? null : Math.max(0, Math.min(focusIndex, total - 1));
+
+  useHotkeys({
+    j: () => setFocusIndex((prev) => Math.min((prev ?? -1) + 1, total - 1)),
+    k: () => setFocusIndex((prev) => Math.max((prev ?? total) - 1, 0)),
+    x: () => {
+      if (activeIndex === null) return;
+      const issue = issues[activeIndex];
+      if (issue) toggle(issue.key);
+    },
+  });
 
   const applyPatch = async (keys: string[], patch: Parameters<typeof actionBulkUpdateIssues>[1], label: string) => {
     const result = await actionBulkUpdateIssues(keys, patch);
@@ -168,10 +184,12 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
       >
         <div style={{ height: total * ROW_HEIGHT, position: "relative" }}>
           <div style={{ transform: `translateY(${start * ROW_HEIGHT}px)` }}>
-            {visible.map((issue) => (
+            {visible.map((issue, offset) => (
               <ListRow
                 key={issue.id}
                 issue={issue}
+                index={start + offset}
+                focused={activeIndex === start + offset}
                 selected={selected.has(issue.key)}
                 onToggle={() => toggle(issue.key)}
                 onStatusChange={(status) => void statusChange(issue, status)}
@@ -181,8 +199,13 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
         </div>
       </div>
 
-      <footer className="border-t border-border bg-surface px-4 py-1.5 text-xs text-muted-foreground">
-        {plural(total, "задача", "задачи", "задач")} · {plural(visible.length, "строка", "строки", "строк")} в DOM
+      <footer className="flex items-center gap-3 border-t border-border bg-surface px-4 py-1.5 text-xs text-muted-foreground">
+        <span>
+          {plural(total, "задача", "задачи", "задач")} · {plural(visible.length, "строка", "строки", "строк")} в DOM
+        </span>
+        <span className="ml-auto hidden sm:inline">
+          J/K — по строкам, X — отметить, Shift+? — все клавиши
+        </span>
       </footer>
     </div>
   );
@@ -190,23 +213,42 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
 
 function ListRow({
   issue,
+  index,
+  focused,
   selected,
   onToggle,
   onStatusChange,
 }: {
   issue: IssueDto;
+  index: number;
+  focused: boolean;
   selected: boolean;
   onToggle: () => void;
   onStatusChange: (status: IssueStatusCode) => void;
 }) {
   const terminal = issue.status === "DONE" || issue.status === "CANCELED";
   const overdue = !terminal && isOverdue(issue.dueDate);
+  const rowRef = React.useRef<HTMLDivElement>(null);
+
+  // Строка под клавиатурным фокусом: держим фокус и подматываем в видимую
+  // область виртуализированного списка.
+  React.useEffect(() => {
+    if (!focused) return;
+    const node = rowRef.current;
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "nearest" });
+  }, [focused]);
 
   return (
     <div
+      ref={rowRef}
+      data-row-index={index}
+      tabIndex={-1}
       className={[
-        "flex items-center gap-3 border-b border-border/60 px-4 text-sm",
+        "flex items-center gap-3 border-b border-border/60 px-4 text-sm focus:outline-none",
         selected ? "bg-accent/10" : "bg-surface hover:bg-surface-2",
+        focused ? "ring-1 ring-inset ring-accent" : "",
       ].join(" ")}
       style={{ height: ROW_HEIGHT }}
     >

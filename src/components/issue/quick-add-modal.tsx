@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, CornerDownLeft, Loader2 } from "lucide-react";
+import { Sparkles, CornerDownLeft, FileText, Loader2 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { parseQuickAdd, describeTokens } from "@/lib/quick-add";
+import { parseQuickAdd, describeTokens, templateToQuickAddLine } from "@/lib/quick-add";
 import { cn } from "@/lib/utils";
 import { actionQuickAdd } from "@/app/actions";
+import { actionListTemplates } from "@/app/actions/stage3";
+import type { TemplateDto } from "@/server/services/templates";
 
 type QuickAddTarget = { id: string; key: string; name: string } | null;
 
@@ -32,6 +34,8 @@ export function QuickAddModal({
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = React.useState("");
   const [pending, setPending] = React.useState(false);
+  const [templates, setTemplates] = React.useState<TemplateDto[] | null>(null);
+  const [templatesLoading, setTemplatesLoading] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
@@ -41,6 +45,21 @@ export function QuickAddModal({
       return () => clearTimeout(timer);
     }
   }, [open]);
+
+  // Шаблоны (SPEC 7.3.4) грузятся лениво при первом открытии диалога.
+  React.useEffect(() => {
+    if (!open || templates !== null || templatesLoading) return;
+    setTemplatesLoading(true);
+    void actionListTemplates().then((result) => {
+      setTemplatesLoading(false);
+      setTemplates(result.ok ? result.data : []);
+    });
+  }, [open, templates, templatesLoading]);
+
+  const applyTemplate = (template: TemplateDto) => {
+    setValue(templateToQuickAddLine(template));
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
 
   const parsed = React.useMemo(() => {
     if (value.trim().length === 0) return null;
@@ -118,6 +137,43 @@ export function QuickAddModal({
               ))}
             </div>
           ) : null}
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <FileText size={12} aria-hidden />
+                Шаблоны
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                заполняют строку — отредактируйте её перед созданием
+              </span>
+            </div>
+            {templatesLoading && templates === null ? (
+              <p className="text-xs text-muted-foreground">Загружаю шаблоны…</p>
+            ) : templates && templates.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {templates.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => applyTemplate(template)}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs transition-colors hover:border-accent hover:bg-surface-2"
+                    title={template.body ? template.body.slice(0, 300) : template.title}
+                  >
+                    <span className="truncate">{template.title}</span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {template.type}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Шаблонов пока нет — создайте их из задачи («Сохранить как шаблон») или в
+                настройках.
+              </p>
+            )}
+          </div>
 
           <details className="rounded-md border border-border px-3 py-2 text-xs">
             <summary className="cursor-pointer select-none font-medium">

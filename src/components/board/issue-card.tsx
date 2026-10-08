@@ -15,6 +15,7 @@ import {
 import { PRIORITY_META, TYPE_META, STATUS_META, type IssueTypeCode } from "@/lib/constants";
 import { cn, formatDueDate, isOverdue } from "@/lib/utils";
 import { Badge } from "@/components/ui/primitives";
+import { SpentEstimate, TimerButton, TimerClock } from "@/components/time/time-controls";
 import type { IssueDto } from "@/server/services/issues";
 
 const TYPE_ICONS: Record<IssueTypeCode, typeof Bug> = {
@@ -133,7 +134,7 @@ export function IssueCard({
           </span>
         ) : null}
 
-        {issue.estimateMin ? <span title="Оценка">{Math.round(issue.estimateMin / 60 * 10) / 10} ч</span> : null}
+        <SpentEstimate spent={issue.spentMin} estimate={issue.estimateMin} compact />
 
         {issue.commentCount > 0 ? (
           <span className="flex items-center gap-1">
@@ -149,9 +150,18 @@ export function IssueCard({
           </span>
         ) : null}
 
-        {issue.status !== "BACKLOG" ? (
-          <span className="ml-auto">{STATUS_META[issue.status].short}</span>
-        ) : null}
+        <span className="ml-auto flex items-center gap-1.5">
+          {issue.status !== "BACKLOG" ? <span>{STATUS_META[issue.status].short}</span> : null}
+          {issue.activeTimerStartedAt && !overlay ? (
+            <TimerClock
+              startedAt={issue.activeTimerStartedAt}
+              className="font-medium text-accent"
+            />
+          ) : null}
+          {overlay ? null : (
+            <TimerButton issueKey={issue.key} running={Boolean(issue.activeTimerStartedAt)} />
+          )}
+        </span>
       </div>
     </>
   );
@@ -168,6 +178,7 @@ export function IssueCard({
     return (
       <div
         {...dragHandleProps}
+        data-issue-key={issue.key}
         className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
         role="button"
         tabIndex={0}
@@ -186,7 +197,11 @@ export function IssueCard({
   }
 
   return (
-    <Link href={`/tasks/${issue.key}`} className={cn("rounded-lg block", dragHandleProps ? "" : "")}>
+    <Link
+      href={`/tasks/${issue.key}`}
+      data-issue-key={issue.key}
+      className={cn("rounded-lg block", dragHandleProps ? "" : "")}
+    >
       <div className={cardClass}>{body}</div>
     </Link>
   );

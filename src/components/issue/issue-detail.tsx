@@ -8,6 +8,9 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
+  FilePlus,
+  Pencil,
   Plus,
   Save,
   Trash2,
@@ -29,9 +32,15 @@ import {
   EstimateInput,
   LabelPicker,
   PrioritySelect,
+  SprintSelect,
   StatusSelect,
   TypeSelect,
 } from "@/components/issue/property-selects";
+import { ConfirmDoneDialog } from "@/components/time/time-controls";
+import {
+  IssueTimePanel,
+  type IssueTimePatch,
+} from "@/components/time/issue-time-panel";
 import { useToast } from "@/components/ui/toast";
 import {
   actionDeleteIssue,
@@ -39,15 +48,25 @@ import {
   actionMoveIssue,
   actionUpdateIssue,
 } from "@/app/actions";
-import { copyToClipboard, formatDateTime, formatMinutes } from "@/lib/utils";
+import {
+  actionCreateTemplateFromIssue,
+  actionSetIssueSprint,
+} from "@/app/actions/stage3";
+import { cn, copyToClipboard, formatDateTime, formatMinutes } from "@/lib/utils";
 import type { IssueDto } from "@/server/services/issues";
+import type { SprintDto } from "@/server/services/sprints";
+import type { TimeEntryDto } from "@/server/services/time-tracking";
 
 export function IssueDetail({
   issue: initialIssue,
   labels,
+  sprints,
+  entries,
 }: {
   issue: IssueDto;
   labels: { id: string; name: string; color: string }[];
+  sprints: SprintDto[];
+  entries: TimeEntryDto[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -59,6 +78,8 @@ export function IssueDetail({
   const [prompt, setPrompt] = React.useState<string | null>(null);
   const [promptLoading, setPromptLoading] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [confirmDone, setConfirmDone] = React.useState(false);
+  const [descPreview, setDescPreview] = React.useState(false);
 
   const apply = (next: IssueDto) => {
     setIssue(next);
@@ -97,7 +118,7 @@ export function IssueDetail({
     router.refresh();
   };
 
-  const statusChange = async (status: IssueStatusCode) => {
+  const moveTo = async (status: IssueStatusCode) => {
     const result = await actionMoveIssue(issue.key, status, issue.position + 1);
     if (!result.ok) {
       toast.push({ tone: "error", title: "Перевод не выполнен", description: result.error });
@@ -106,6 +127,58 @@ export function IssueDetail({
     setIssue(result.data);
     toast.push({ tone: "success", title: `Статус: ${STATUS_META[status].title}` });
     router.refresh();
+  };
+
+  const statusChange = async (status: IssueStatusCode) => {
+    // Критерий 7.3: перевод в DONE предлагает подтвердить фактическое время.
+    if (status === "DONE" && (issue.activeTimerStartedAt || issue.spentMin > 0)) {
+      setConfirmDone(true);
+      return;
+    }
+    await moveTo(status);
+  };
+
+  const applyTimePatch = (patch: IssueTimePatch) => {
+    setIssue((prev) => ({
+      ...prev,
+      spentMin: Math.max(0, prev.spentMin + (patch.spentDelta ?? 0)),
+      ...(patch.activeTimerStartedAt !== undefined
+        ? { activeTimerStartedAt: patch.activeTimerStartedAt }
+        : {}),
+    }));
+  };
+
+  const sprintChange = async (sprintId: string | null) => {
+    const result = await actionSetIssueSprint(issue.key, sprintId);
+    if (!result.ok) {
+      toast.push({ tone: "error", title: "Спринт не изменён", description: result.error });
+      return;
+    }
+    const target = sprintId ? (sprints.find((item) => item.id === sprintId) ?? null) : null;
+    setIssue((prev) => ({
+      ...prev,
+      sprintId,
+      sprintName: target?.name ?? null,
+      sprintClosed: target?.state === "closed",
+    }));
+    toast.push({
+      tone: "success",
+      title: sprintId ? `Спринт: ${target?.name ?? ""}` : "Убрано из спринта",
+    });
+    router.refresh();
+  };
+
+  const saveAsTemplate = async () => {
+    const result = await actionCreateTemplateFromIssue(issue.key);
+    if (!result.ok) {
+      toast.push({ tone: "error", title: "Шаблон не создан", description: result.error });
+      return;
+    }
+    toast.push({
+      tone: "success",
+      title: `Шаблон «${result.data.title}» создан`,
+      description: "Доступен в настройках и при быстром добавлении (кнопка «Шаблоны»).",
+    });
   };
 
   const loadPrompt = React.useCallback(async () => {
@@ -198,6 +271,10 @@ export function IssueDetail({
         <span className="font-mono text-sm font-medium">{issue.key}</span>
         <span className={`text-xs ${TYPE_META[issue.type].accent}`}>{TYPE_META[issue.type].title}</span>
         <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => void saveAsTemplate()}>
+            <FilePlus size={13} />
+            Сохранить как шаблон
+          </Button>
           <Button variant="ghost" size="sm" onClick={downloadPrompt} disabled={!prompt}>
             <Download size={13} />
             Скачать .md
@@ -250,26 +327,84 @@ export function IssueDetail({
             )
           }
         />
+        <SprintSelect
+          sprints={sprints}
+          value={issue.sprintId}
+          sprintName={issue.sprintName}
+          disabled={issue.sprintClosed}
+          onChange={(sprintId) => void sprintChange(sprintId)}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <section className="flex min-w-0 flex-col gap-3">
-          <textarea
-            value={description}
-            onChange={(event) => {
-              setDescription(event.target.value);
-              setDirty(true);
-            }}
-            placeholder="Опишите задачу: Markdown поддерживается, Ctrl+Enter — сохранить."
-            aria-label="Описание задачи"
-            className="min-h-[220px] w-full resize-y rounded-lg border border-border bg-surface p-3 font-mono text-[13px] leading-relaxed outline-none focus:border-accent"
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && dirty) {
-                event.preventDefault();
-                void save();
-              }
-            }}
-          />
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold">Описание</span>
+            <span className="text-[11px] text-muted-foreground">Markdown</span>
+            <div
+              className="ml-auto flex overflow-hidden rounded-md border border-border"
+              role="group"
+              aria-label="Режим редактора описания"
+            >
+              <button
+                type="button"
+                aria-pressed={!descPreview}
+                onClick={() => setDescPreview(false)}
+                className={cn(
+                  "flex items-center gap-1 px-2 py-1 text-[11px] transition-colors",
+                  !descPreview ? "bg-surface-2 font-medium" : "text-muted-foreground hover:bg-surface-2",
+                )}
+              >
+                <Pencil size={11} aria-hidden />
+                Правка
+              </button>
+              <button
+                type="button"
+                aria-pressed={descPreview}
+                onClick={() => setDescPreview(true)}
+                className={cn(
+                  "flex items-center gap-1 border-l border-border px-2 py-1 text-[11px] transition-colors",
+                  descPreview ? "bg-surface-2 font-medium" : "text-muted-foreground hover:bg-surface-2",
+                )}
+              >
+                <Eye size={11} aria-hidden />
+                Предпросмотр
+              </button>
+            </div>
+          </div>
+
+          {descPreview ? (
+            <div
+              className="min-h-[220px] rounded-lg border border-border bg-surface p-3"
+              onDoubleClick={() => setDescPreview(false)}
+              title="Двойной клик — вернуться к правке"
+            >
+              {description.trim().length > 0 ? (
+                <MarkdownView source={description} />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Описание пустое — переключитесь на «Правка», чтобы написать его.
+                </p>
+              )}
+            </div>
+          ) : (
+            <textarea
+              value={description}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                setDirty(true);
+              }}
+              placeholder="Опишите задачу: Markdown поддерживается, Ctrl+Enter — сохранить."
+              aria-label="Описание задачи"
+              className="min-h-[220px] w-full resize-y rounded-lg border border-border bg-surface p-3 font-mono text-[13px] leading-relaxed outline-none focus:border-accent"
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && dirty) {
+                  event.preventDefault();
+                  void save();
+                }
+              }}
+            />
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" size="sm" onClick={save} disabled={!dirty || saving}>
@@ -329,6 +464,15 @@ export function IssueDetail({
               router.refresh();
             }}
           />
+
+          <IssueTimePanel
+            issueKey={issue.key}
+            spent={issue.spentMin}
+            estimate={issue.estimateMin}
+            timerStartedAt={issue.activeTimerStartedAt}
+            entries={entries}
+            onIssueChange={applyTimePatch}
+          />
         </section>
 
         <aside className="flex flex-col gap-3">
@@ -377,15 +521,27 @@ export function IssueDetail({
           ) : null}
 
           <section className="rounded-lg border border-border bg-surface p-3">
-            <h3 className="mb-1.5 text-xs font-semibold">Превью</h3>
-            {issue.description ? (
-              <MarkdownView source={issue.description} className="max-h-64 overflow-auto" />
+            <h3 className="mb-1.5 text-xs font-semibold">Превью черновика</h3>
+            {description.trim().length > 0 ? (
+              <MarkdownView source={description} className="max-h-64 overflow-auto" />
             ) : (
               <p className="text-xs text-muted-foreground">Описание пустое — превью появится здесь.</p>
             )}
           </section>
         </aside>
       </div>
+
+      <ConfirmDoneDialog
+        open={confirmDone}
+        issueKey={issue.key}
+        spent={issue.spentMin}
+        estimate={issue.estimateMin}
+        timerStartedAt={issue.activeTimerStartedAt}
+        onClose={() => setConfirmDone(false)}
+        onConfirm={async () => {
+          await moveTo("DONE");
+        }}
+      />
     </div>
   );
 }

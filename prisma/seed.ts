@@ -33,6 +33,20 @@ function dueDate(days: number | undefined): Date | null {
   return date;
 }
 
+/** Дата через N дней от сегодня (может быть отрицательной). */
+function dayOffset(days: number): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+/** Дата по смещению от сегодня в N-й час с минутами. */
+function dayAtHour(dayOffset0: number, hour: number, minute = 0): Date {
+  const date = dayOffset(dayOffset0);
+  date.setHours(hour, minute, 0, 0);
+  return date;
+}
+
 const LABEL_DEFS = [
   { name: "urgent", color: "#ef4444" },
   { name: "backend", color: "#3b82f6" },
@@ -220,6 +234,9 @@ async function main() {
   // Чистим только демо-проекты: чужие данные не трогаем.
   await prisma.project.deleteMany({ where: { key: { in: PROJECT_DEFS.map((p) => p.key) } } });
 
+  /** id задач демо-проектов по ключу — для спринтов, таймеров и правил. */
+  const issueIdByKey = new Map<string, string>();
+
   for (const [projectIndex, def] of PROJECT_DEFS.entries()) {
     const project = await prisma.project.create({
       data: {
@@ -242,7 +259,7 @@ async function main() {
       const position = ((perStatus.get(task.status) ?? 0) + 1) * 1000;
       perStatus.set(task.status, (perStatus.get(task.status) ?? 0) + 1);
 
-      await prisma.issue.create({
+      const issue = await prisma.issue.create({
         data: {
           projectId: project.id,
           number,
@@ -272,7 +289,160 @@ async function main() {
           },
         },
       });
+      issueIdByKey.set(`${project.key}-${number}`, issue.id);
     }
+  }
+
+  // ---- СПЕЦ 7.3: спринты, таймеры, шаблоны и повторяющиеся задачи ----
+
+  const acmeProject = await prisma.project.findUnique({ where: { key: "ACM" } });
+  const ttProject = await prisma.project.findUnique({ where: { key: "TT" } });
+
+  if (acmeProject) {
+    // Завершённый спринт: статистика фиксируется в meta (closeStats) при закрытии.
+    const closedSprint = await prisma.sprint.create({
+      data: {
+        projectId: acmeProject.id,
+        name: "Спринт 3",
+        goal: "Лендинг и инфраструктура",
+        startsAt: dayOffset(-21),
+        endsAt: dayOffset(-7),
+        startedAt: dayOffset(-21),
+        closedAt: dayOffset(-7),
+        meta: JSON.stringify({
+          startSnapshot: [issueIdByKey.get("ACM-5")].filter(Boolean),
+          closeStats: { total: 1, done: 1, open: 0, spentMin: 30 },
+        }),
+      },
+    });
+    const acme5 = issueIdByKey.get("ACM-5");
+    if (acme5) {
+      await prisma.issue.update({ where: { id: acme5 }, data: { sprintId: closedSprint.id } });
+    }
+
+    // Активный спринт: состав зафиксирован при старте (startSnapshot в meta).
+    const activeSprint = await prisma.sprint.create({
+      data: {
+        projectId: acmeProject.id,
+        name: "Спринт 4",
+        goal: "Добить Acme SaaS к релизу",
+        startsAt: dayOffset(-1),
+        endsAt: dayOffset(13),
+        startedAt: dayOffset(-1),
+        meta: JSON.stringify({
+          startSnapshot: ["ACM-1", "ACM-2", "ACM-3"]
+            .map((key) => issueIdByKey.get(key))
+            .filter((id): id is string => Boolean(id)),
+        }),
+      },
+    });
+    await prisma.issue.updateMany({
+      where: { key: { in: ["ACM-1", "ACM-2", "ACM-3"] } },
+      data: { sprintId: activeSprint.id },
+    });
+
+    // Планируемый спринт — следующий после активного.
+    await prisma.sprint.create({
+      data: {
+        projectId: acmeProject.id,
+        name: "Спринт 5",
+        goal: "Платёжный модуль",
+        startsAt: dayOffset(14),
+        endsAt: dayOffset(28),
+      },
+    });
+
+    // Время по ACM-1: активная сессия + завершённые записи (spent = SUM записей).
+    const acme1 = issueIdByKey.get("ACM-1");
+    if (acme1) {
+      await prisma.timeEntry.create({
+        data: {
+          issueId: acme1,
+          minutes: 0,
+          startedAt: new Date(Date.now() - 1000 * 60 * 25), // таймер идёт 25 минут
+          endedAt: null,
+          note: "Активная сессия",
+        },
+      });
+      await prisma.timeEntry.create({
+        data: {
+          issueId: acme1,
+          minutes: 90,
+          startedAt: dayAtHour(-1, 10, 0),
+          endedAt: dayAtHour(-1, 12, 30),
+          note: "Секции hero и тарифы",
+        },
+      });
+      await prisma.timeEntry.create({
+        data: {
+          issueId: acme1,
+          minutes: 45,
+          startedAt: dayAtHour(-1, 14, 0),
+          endedAt: dayAtHour(-1, 15, 0),
+          note: "Адаптив 360px",
+        },
+      });
+    }
+
+    // Повторяющаяся задача: предыдущий экземпляр закреплён за правилом,
+    // при открытии доски spawnDueRecurring создаст новый и закроет старый (SPEC 7.3.5).
+    const weeklyRule = await prisma.recurringRule.create({
+      data: {
+        projectId: acmeProject.id,
+        title: "Еженедельный отчёт клиенту",
+        description: "Собрать выгрузку по потраченному времени и закрытым задачам.",
+        type: "CHORE",
+        priority: "MEDIUM",
+        estimateMin: 30,
+        labels: JSON.stringify(["docs"]),
+        frequency: "WEEKLY",
+        interval: 1,
+        weekdays: JSON.stringify([1]),
+        nextAt: dayOffset(-1),
+        lastPeriod: null,
+        active: true,
+      },
+    });
+    const docsLabel = labels.get("docs");
+    await prisma.issue.create({
+      data: {
+        projectId: acmeProject.id,
+        number: 8,
+        key: "ACM-8",
+        title: "Еженедельный отчёт клиенту",
+        description: "Выгрузка по времени и закрытым задачам за неделю.",
+        type: "CHORE",
+        status: "IN_PROGRESS",
+        priority: "MEDIUM",
+        estimateMin: 30,
+        position: 8000,
+        startedAt: dayOffset(-2),
+        recurringRuleId: weeklyRule.id,
+        labels: docsLabel ? { connect: [{ id: docsLabel }] } : undefined,
+      },
+    });
+
+    // Пользовательский шаблон — аналог «Сохранить как шаблон» из ACM-1.
+    await prisma.template.create({
+      data: {
+        title: "Вёрстка лендинга",
+        body: "Секции: hero, преимущества, тарифы, FAQ.\n\n- [ ] адаптив 360px\n- [ ] тёмная тема",
+        type: "FEATURE",
+        labels: JSON.stringify(["frontend"]),
+      },
+    });
+  }
+
+  if (ttProject) {
+    await prisma.sprint.create({
+      data: {
+        projectId: ttProject.id,
+        name: "Этап 3",
+        goal: "Спринты, время и отчёты",
+        startsAt: dayOffset(0),
+        endsAt: dayOffset(14),
+      },
+    });
   }
 
   const acme = await prisma.project.findUnique({ where: { key: "ACM" } });
@@ -301,6 +471,10 @@ async function main() {
     issues: await prisma.issue.count(),
     labels: await prisma.label.count(),
     views: await prisma.savedView.count(),
+    sprints: await prisma.sprint.count(),
+    timeEntries: await prisma.timeEntry.count(),
+    templates: await prisma.template.count(),
+    recurringRules: await prisma.recurringRule.count(),
   };
 
   console.log("Seed готов:", counts);

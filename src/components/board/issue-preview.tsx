@@ -9,7 +9,12 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { PRIORITY_META, STATUS_META, TYPE_META } from "@/lib/constants";
+import {
+  PRIORITY_META,
+  STATUS_META,
+  TYPE_META,
+  type IssueStatusCode,
+} from "@/lib/constants";
 import { cn, copyToClipboard, formatDueDate, formatMinutes, plainPreview } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, EmptyState } from "@/components/ui/primitives";
@@ -17,6 +22,7 @@ import { useToast } from "@/components/ui/toast";
 import { MarkdownView } from "@/components/issue/markdown-view";
 import { PromptBlock } from "@/components/issue/prompt-block";
 import { StatusSelect } from "@/components/issue/property-selects";
+import { ConfirmDoneDialog } from "@/components/time/time-controls";
 import { actionGetPrompt, actionUpdateIssue } from "@/app/actions";
 import type { IssueDto } from "@/server/services/issues";
 
@@ -40,6 +46,7 @@ export function IssuePreview({
   const [prompt, setPrompt] = React.useState<string | null>(null);
   const [loadingPrompt, setLoadingPrompt] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [confirmDone, setConfirmDone] = React.useState(false);
 
   const issueKey = issue?.key ?? null;
 
@@ -78,6 +85,28 @@ export function IssuePreview({
       title: okCopy ? "Промпт скопирован" : "Не удалось скопировать",
       description: okCopy ? "Вставьте его в ИИ-агента." : "Скопируйте текст вручную из блока ниже.",
     });
+  };
+
+  const moveTo = async (status: IssueStatusCode) => {
+    if (!issue) return;
+    const result = await actionUpdateIssue(issue.key, { status });
+    if (!result.ok) {
+      toast.push({ tone: "error", title: "Статус не изменён", description: result.error });
+      return;
+    }
+    onChanged(result.data);
+    toast.push({ tone: "success", title: `Статус: ${STATUS_META[status].title}` });
+    router.refresh();
+  };
+
+  const statusChange = async (status: IssueStatusCode) => {
+    if (!issue) return;
+    // Перевод в DONE предлагает подтвердить фактическое время (SPEC 7.3.2).
+    if (status === "DONE" && (issue.activeTimerStartedAt || issue.spentMin > 0)) {
+      setConfirmDone(true);
+      return;
+    }
+    await moveTo(status);
   };
 
   if (!issue) {
@@ -122,16 +151,7 @@ export function IssuePreview({
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusSelect
             value={issue.status}
-            onChange={async (status) => {
-              const result = await actionUpdateIssue(issue.key, { status });
-              if (!result.ok) {
-                toast.push({ tone: "error", title: "Статус не изменён", description: result.error });
-                return;
-              }
-              onChanged(result.data);
-              toast.push({ tone: "success", title: `Статус: ${STATUS_META[status].title}` });
-              router.refresh();
-            }}
+            onChange={(status) => void statusChange(status)}
           />
           <Badge className={cn("border-current", PRIORITY_META[issue.priority].text)}>
             {PRIORITY_META[issue.priority].title}
@@ -217,6 +237,18 @@ export function IssuePreview({
           <ArrowRight size={14} />
         </Button>
       </footer>
+
+      <ConfirmDoneDialog
+        open={confirmDone}
+        issueKey={issue.key}
+        spent={issue.spentMin}
+        estimate={issue.estimateMin}
+        timerStartedAt={issue.activeTimerStartedAt}
+        onClose={() => setConfirmDone(false)}
+        onConfirm={async () => {
+          await moveTo("DONE");
+        }}
+      />
     </aside>
   );
 }

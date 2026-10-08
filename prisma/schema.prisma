@@ -1,6 +1,7 @@
 // TaskTreker — Prisma schema
 // Этап A (MVP): User, Project, Issue, ChecklistItem, Label, SavedView, Settings.
-// Этап B добавил Session; этап C — Comment/Activity/IssueLink, этап D — Sprint/TimeEntry/Template.
+// Этап B добавил Session; этап C — Comment/Activity/IssueLink,
+// этап D (этап 3 «Ритм и деньги») — Sprint/TimeEntry/Template/RecurringRule.
 
 generator client {
   provider = "prisma-client-js"
@@ -93,6 +94,8 @@ model Project {
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   issues      Issue[]
   savedViews  SavedView[]
+  sprints     Sprint[]
+  recurringRules RecurringRule[]
 
   @@index([archived, position])
 }
@@ -113,18 +116,26 @@ model Issue {
   dueDate     DateTime?
   startedAt   DateTime?
   completedAt DateTime?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  sprintId    String?
+  sprint      Sprint?   @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  // Правило, породившее экземпляр повторяющейся задачи (SPEC 7.3.5):
+  // при спавне нового экземпляра предыдущий переводится в DONE через эту связь.
+  recurringRuleId String?
+  recurringRule   RecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   labels      Label[]     @relation("IssueLabels")
   checklist   ChecklistItem[]
   comments    Comment[]
   activity    Activity[]
   linksFrom   IssueLink[] @relation("linksFrom")
   linksTo     IssueLink[] @relation("linksTo")
+  timeEntries TimeEntry[]
 
   @@unique([projectId, number])
   @@index([status])
   @@index([projectId, position])
+  @@index([projectId, sprintId])
   @@index([dueDate])
 }
 
@@ -198,4 +209,74 @@ model IssueLink {
   toId     String
   to       Issue    @relation("linksTo", fields: [toId], references: [id], onDelete: Cascade)
   @@unique([fromId, toId, type])
+}
+
+// Спринт (SPEC 7.3.1): у проекта одновременно не более одного активного
+// (startedAt != null && closedAt == null); состав фиксируется в meta при старте.
+model Sprint {
+  id        String    @id @default(cuid())
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  goal      String?
+  startsAt  DateTime
+  endsAt    DateTime
+  startedAt DateTime? // старт фиксирует состав (startSnapshot в meta)
+  closedAt  DateTime?
+  meta      String? // JSON: { startSnapshot: string[], closeStats: {...} }
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  issues    Issue[]
+
+  @@index([projectId, startsAt])
+}
+
+// Запись времени (SPEC 7.3.2): endedAt == null — активный таймер (у пользователя не более одного).
+model TimeEntry {
+  id        String    @id @default(cuid())
+  issueId   String
+  issue     Issue     @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  minutes   Int
+  note      String?
+  startedAt DateTime
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([issueId])
+  @@index([endedAt])
+}
+
+// Шаблон задачи (SPEC 7.3.4): системные — isSystem, пользовательские создаются из задач.
+model Template {
+  id        String    @id @default(cuid())
+  title     String
+  body      String // Markdown-описание
+  type      IssueType @default(TASK)
+  labels    String    @default("[]") // JSON-массив имён меток
+  isSystem  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+}
+
+// Повторяющаяся задача (SPEC 7.3.5): ленивое создание при открытии доски или по cron.
+model RecurringRule {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  type        IssueType @default(CHORE)
+  priority    Priority  @default(MEDIUM)
+  estimateMin Int?
+  labels      String    @default("[]") // JSON-массив имён меток
+  frequency   String // DAILY | WEEKLY | MONTHLY
+  interval    Int       @default(1) // каждые N периодов
+  weekdays    String    @default("[]") // JSON-массив дней недели 0..6 для WEEKLY
+  nextAt      DateTime // дата следующего создания
+  lastPeriod  String? // ключ последнего созданного периента — идемпотентность
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  issues Issue[]
+
+  @@index([projectId, active, nextAt])
 }

@@ -13,18 +13,33 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { restrictToParentElement } from "@dnd-kit/modifiers";
+import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { Info } from "lucide-react";
+import { Info, MoveHorizontal } from "lucide-react";
 import { BOARD_STATUSES, STATUS_META, type IssueStatusCode } from "@/lib/constants";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/primitives";
 import { BoardColumn } from "@/components/board/board-column";
 import { IssueCard } from "@/components/board/issue-card";
 import { IssuePreview } from "@/components/board/issue-preview";
-import { actionMoveIssueToNeighbours } from "@/app/actions";
+import { ConfirmDoneDialog } from "@/components/time/time-controls";
+import { useHotkeys } from "@/lib/keyboard";
+import { actionMoveIssue, actionMoveIssueToNeighbours } from "@/app/actions";
+import { actionSetIssueSprint } from "@/app/actions/stage3";
 import { compareByPosition } from "@/lib/position";
 import type { IssueDto } from "@/server/services/issues";
+
+/** Результат ленивого спавна повторяющихся задач при открытии доски. */
+export type SpawnNotice = { created: string[]; autoCompleted: string[] };
+
+/** Клавиши 1–5 на доске: статусы в порядке канбана (SPEC, этап 4). */
+const DIGIT_STATUSES: IssueStatusCode[] = [
+  "BACKLOG",
+  "TODO",
+  "IN_PROGRESS",
+  "IN_REVIEW",
+  "DONE",
+];
 
 type DropNeighbours = { status: IssueStatusCode; beforeId: string | null; afterId: string | null };
 
@@ -83,11 +98,17 @@ export function Board({
   wipLimit,
   compact,
   emptyState,
+  sprintPanel,
+  spawnNotice,
 }: {
   initialIssues: IssueDto[];
   wipLimit?: number | null;
   compact?: boolean;
   emptyState?: React.ReactNode;
+  /** Слот панели спринта справа от колонок (SPEC 7.3.1). */
+  sprintPanel?: React.ReactNode;
+  /** Результат ленивого спавна повторов — показывается тостом один раз. */
+  spawnNotice?: SpawnNotice | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -98,6 +119,27 @@ export function Board({
   React.useEffect(() => {
     setIssues(initialIssues);
   }, [initialIssues]);
+
+  const spawnShown = React.useRef(false);
+  React.useEffect(() => {
+    if (!spawnNotice || spawnShown.current) return;
+    if (spawnNotice.created.length === 0 && spawnNotice.autoCompleted.length === 0) return;
+    spawnShown.current = true;
+    if (spawnNotice.created.length > 0) {
+      toast.push({
+        tone: "success",
+        title: `Создано задач по повтору: ${spawnNotice.created.length}`,
+        description: spawnNotice.created.join(", "),
+      });
+    }
+    if (spawnNotice.autoCompleted.length > 0) {
+      toast.push({
+        tone: "info",
+        title: "Предыдущие экземпляры переведены в DONE",
+        description: spawnNotice.autoCompleted.join(", "),
+      });
+    }
+  }, [spawnNotice, toast]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -129,6 +171,60 @@ export function Board({
     const movingId = String(active.id);
     const overId = String(over.id);
     if (movingId === overId) return;
+
+    // Drop на панель спринта (SPEC 7.3.1) — проверяется до соседей,
+    // т.к. over.id = "sprint-drop" не матчится ни с колонкой, ни с карточкой.
+    const overData = over.data.current as
+      | { type?: string; sprintId?: string | null; sprintName?: string | null }
+      | undefined;
+    if (overData?.type === "sprint") {
+      const moving = issues.find((issue) => issue.id === movingId);
+      if (!moving) return;
+
+      if (!overData.sprintId) {
+        toast.push({
+          tone: "error",
+          title: "Нет активного спринта",
+          description: "Создайте спринт и запустите его, чтобы добавлять в него задачи.",
+        });
+        return;
+      }
+      if (moving.sprintId === overData.sprintId) return;
+
+      const sprintId = overData.sprintId;
+      const sprintName = overData.sprintName ?? "";
+      const snapshot = issues;
+      setIssues((prev) =>
+        prev.map((issue) =>
+          issue.id === movingId
+            ? { ...issue, sprintId, sprintName, sprintClosed: false }
+            : issue,
+        ),
+      );
+      setPreview((prev) =>
+        prev && prev.id === movingId
+          ? { ...prev, sprintId, sprintName, sprintClosed: false }
+          : prev,
+      );
+
+      const result = await actionSetIssueSprint(moving.key, sprintId);
+      if (!result.ok) {
+        setIssues(snapshot);
+        toast.push({
+          tone: "error",
+          title: "Не удалось добавить в спринт",
+          description: result.error,
+        });
+        return;
+      }
+      toast.push({
+        tone: "success",
+        title: `${moving.key} → «${sprintName}»`,
+        description: "Задача добавлена в спринт",
+      });
+      router.refresh();
+      return;
+    }
 
     const drop = computeDropNeighbours(issues, movingId, overId);
     if (!drop) return;
@@ -163,9 +259,106 @@ export function Board({
     router.refresh();
   };
 
-  if (issues.length === 0 && emptyState) {
-    return <div className="px-4 py-6">{emptyState}</div>;
-  }
+  const [confirmDigit, setConfirmDigit] = React.useState<IssueDto | null>(null);
+
+  /** Перевод статуса с клавиш 1–5: оптимистично + откат при ошибке. */
+  const moveByDigit = async (issue: IssueDto, status: IssueStatusCode) => {
+    if (issue.status === status) return;
+    const snapshot = issues;
+    setIssues((prev) => prev.map((item) => (item.id === issue.id ? { ...item, status } : item)));
+    setPreview((prev) => (prev && prev.id === issue.id ? { ...prev, status } : prev));
+
+    const result = await actionMoveIssue(issue.key, status, issue.position + 1);
+    if (!result.ok) {
+      setIssues(snapshot);
+      toast.push({ tone: "error", title: "Не удалось перевести", description: result.error });
+      return;
+    }
+    toast.push({ tone: "success", title: `${issue.key}: ${STATUS_META[status].title}` });
+    router.refresh();
+  };
+
+  // 1–5 меняют статус сфокусированной карточки (SPEC, этап 4).
+  useHotkeys(
+    Object.fromEntries(
+      DIGIT_STATUSES.map((status, index) => [
+        String(index + 1),
+        () => {
+          const active = document.activeElement;
+          const card = active instanceof HTMLElement ? active.closest<HTMLElement>("[data-issue-key]") : null;
+          const key = card?.dataset.issueKey;
+          if (!key) return;
+          const issue = issues.find((item) => item.key === key);
+          if (!issue || issue.status === status) return;
+          if (status === "DONE" && (issue.activeTimerStartedAt || issue.spentMin > 0)) {
+            setConfirmDigit(issue);
+            return;
+          }
+          void moveByDigit(issue, status);
+        },
+      ]),
+    ),
+  );
+
+  const columns =
+    issues.length === 0 && emptyState ? (
+      <div className="flex min-w-0 flex-1 items-center justify-center px-4 py-6">{emptyState}</div>
+    ) : (
+      <>
+        {/* Мобильная версия: колонки сворачиваются в список (SPEC, этап 4). */}
+        <div className="scrollbar-slim flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 lg:hidden">
+          {BOARD_STATUSES.map((status) => {
+            const list = byStatus.get(status) ?? [];
+            const meta = STATUS_META[status];
+            return (
+              <section key={status} aria-label={`Список «${meta.title}», задач: ${list.length}`}>
+                <header className="mb-2 flex items-center gap-2">
+                  <span className={meta.dot ? `h-2 w-2 rounded-full ${meta.dot}` : ""} aria-hidden />
+                  <h2 className="text-xs font-semibold uppercase tracking-wide">{meta.short}</h2>
+                  <span className="rounded bg-surface px-1.5 text-[11px] text-muted-foreground">
+                    {list.length}
+                  </span>
+                </header>
+                <div className="flex flex-col gap-2">
+                  {list.length > 0 ? (
+                    list.map((issue) => (
+                      <IssueCard
+                        key={issue.id}
+                        issue={issue}
+                        compact={compact}
+                        onOpen={setPreview}
+                      />
+                    ))
+                  ) : (
+                    <p className="py-2 text-center text-xs text-muted-foreground">Пусто</p>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Колонки на больших экранах; подсказка — пока есть что прокручивать. */}
+        <div className="hidden min-h-0 min-w-0 flex-1 flex-col lg:flex">
+          <p className="flex items-center gap-1.5 border-b border-border bg-surface-2/60 px-4 py-1.5 text-[11px] text-muted-foreground xl:hidden">
+            <MoveHorizontal size={12} aria-hidden />
+            Доска прокручивается вбок; панель спринта — справа.
+          </p>
+          <div className="board-scroll flex h-full min-w-0 flex-1 gap-3 p-4">
+            {BOARD_STATUSES.map((status) => (
+              <BoardColumn
+                key={status}
+                status={status}
+                issues={byStatus.get(status) ?? []}
+                wipLimit={wipLimit}
+                compact={compact}
+                onOpenIssue={setPreview}
+              />
+            ))}
+          </div>
+        </div>
+      </>
+    );
 
   return (
     <>
@@ -175,19 +368,11 @@ export function Board({
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
-        modifiers={[restrictToParentElement]}
+        modifiers={[restrictToWindowEdges]}
       >
-        <div className="board-scroll flex h-full min-h-0 gap-3 p-4">
-          {BOARD_STATUSES.map((status) => (
-            <BoardColumn
-              key={status}
-              status={status}
-              issues={byStatus.get(status) ?? []}
-              wipLimit={wipLimit}
-              compact={compact}
-              onOpenIssue={setPreview}
-            />
-          ))}
+        <div className="flex h-full min-h-0 min-w-0 flex-1">
+          {columns}
+          {sprintPanel}
         </div>
 
         <DragOverlay dropAnimation={null}>
@@ -196,6 +381,18 @@ export function Board({
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      <ConfirmDoneDialog
+        open={confirmDigit !== null}
+        issueKey={confirmDigit?.key ?? ""}
+        spent={confirmDigit?.spentMin ?? 0}
+        estimate={confirmDigit?.estimateMin ?? null}
+        timerStartedAt={confirmDigit?.activeTimerStartedAt ?? null}
+        onClose={() => setConfirmDigit(null)}
+        onConfirm={async () => {
+          if (confirmDigit) await moveByDigit(confirmDigit, "DONE");
+        }}
+      />
 
       <IssuePreview
         issue={preview}

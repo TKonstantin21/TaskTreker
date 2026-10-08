@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TaskTreker">
+  <rect width="512" height="512" rx="96" fill="#0b0f17"/>
+  <rect x="72" y="72" width="368" height="368" rx="64" fill="#111827" stroke="#1f2937" stroke-width="8"/>
+  <rect x="128" y="150" width="36" height="36" rx="10" fill="#22c55e"/>
+  <rect x="184" y="158" width="200" height="20" rx="10" fill="#e5e7eb"/>
+  <rect x="128" y="238" width="36" height="36" rx="10" fill="#6366f1"/>
+  <rect x="184" y="246" width="160" height="20" rx="10" fill="#9ca3af"/>
+  <rect x="128" y="326" width="36" height="36" rx="10" fill="#374151"/>
+  <rect x="184" y="334" width="120" height="20" rx="10" fill="#6b7280"/>
+</svg>

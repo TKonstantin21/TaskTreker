@@ -1,5 +1,7 @@
 ﻿import { z } from "zod";
 import { ISSUE_STATUSES, ISSUE_TYPES, PRIORITIES } from "./constants";
+import { CLOSE_DECISIONS } from "./sprints";
+import { FREQUENCIES } from "./recurring";
 
 /**
  * Единая валидация входа (SPEC 5.3/5.4): enum'ы и лимиты берутся из
@@ -221,6 +223,121 @@ export const idempotencyKeySchema = z.string().uuid().optional();
 
 export type CommentInput = z.infer<typeof commentSchema>;
 export type LinkInput = z.infer<typeof linkSchema>;
+
+// ---------- Спринты (SPEC 7.3.1) ----------
+
+const dateField = z
+  .union([z.string(), z.date()])
+  .transform((value) => (value instanceof Date ? value.toISOString() : value));
+
+export const createSprintSchema = z
+  .object({
+    projectId: z.string().min(1, "Укажите проект"),
+    name: z.string().trim().min(1, "Название спринта обязательно").max(100, "Название слишком длинное"),
+    goal: z.string().trim().max(500, "Цель слишком длинная").nullish().transform(clearEmpty),
+    startsAt: dateField,
+    endsAt: dateField,
+  })
+  .refine((value) => new Date(value.endsAt).getTime() > new Date(value.startsAt).getTime(), {
+    message: "Дата окончания должна быть позже даты начала",
+    path: ["endsAt"],
+  });
+
+export const updateSprintSchema = z.object({
+  name: z.string().trim().min(1, "Название спринта обязательно").max(100).optional(),
+  goal: z.string().trim().max(500).nullish().transform(clearEmpty),
+  startsAt: dateField.optional(),
+  endsAt: dateField.optional(),
+});
+
+export const closeSprintSchema = z.object({
+  decision: z
+    .enum(CLOSE_DECISIONS)
+    .nullish()
+    .transform((value) => value ?? null),
+});
+
+export type CreateSprintInput = z.infer<typeof createSprintSchema>;
+export type UpdateSprintInput = z.infer<typeof updateSprintSchema>;
+export type CloseSprintInput = z.infer<typeof closeSprintSchema>;
+
+// ---------- Учёт времени (SPEC 7.3.2) ----------
+
+export const timerActionSchema = z.object({
+  action: z.enum(["start", "stop"]),
+});
+
+export const timeEntrySchema = z.object({
+  issueKey: z.string().trim().min(1, "Укажите задачу"),
+  minutes: z
+    .number()
+    .int("Минуты должны быть целым числом")
+    .min(1, "Минимум 1 минута")
+    .max(1440, "Не более 24 часов за запись"),
+  note: z.string().trim().max(500, "Комментарий слишком длинный").nullish().transform(clearEmpty),
+  /** Дата записи: по умолчанию — сегодня. */
+  date: dateField.optional(),
+});
+
+export type TimeEntryInput = z.infer<typeof timeEntrySchema>;
+
+// ---------- Шаблоны задач (SPEC 7.3.4) ----------
+
+export const templateSchema = z.object({
+  title: titleField,
+  body: z.string().max(5000, "Описание шаблона слишком длинное").nullish().transform(clearEmpty),
+  type: issueTypeSchema.optional(),
+  labels: z.array(z.string().trim().min(1)).max(20, "Слишком много меток").optional(),
+});
+
+export type TemplateInput = z.infer<typeof templateSchema>;
+
+// ---------- Повторяющиеся задачи (SPEC 7.3.5) ----------
+
+const recurringRuleBase = z.object({
+  projectId: z.string().min(1, "Укажите проект"),
+  title: titleField,
+  description: z.string().max(5000).nullish().transform(clearEmpty),
+  type: issueTypeSchema.optional(),
+  priority: prioritySchema.optional(),
+  estimateMin: z.number().int().min(0).max(60000).nullish(),
+  labels: z.array(z.string().trim().min(1)).max(20, "Слишком много меток").optional(),
+  frequency: z.enum(FREQUENCIES),
+  interval: z
+    .number()
+    .int("Интервал должен быть целым числом")
+    .min(1, "Интервал не может быть меньше 1")
+    .max(365, "Интервал слишком большой")
+    .default(1),
+  /** Дни недели 0..6 (0 = воскресенье) для WEEKLY; для остальных частот — пусто. */
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  nextAt: dateField,
+  active: z.boolean().optional(),
+});
+
+export const recurringRuleSchema = recurringRuleBase
+  .refine((value) => value.frequency !== "WEEKLY" || (value.weekdays?.length ?? 0) > 0, {
+    message: "Для еженедельного повтора выберите хотя бы один день недели",
+    path: ["weekdays"],
+  });
+
+export const updateRecurringRuleSchema = recurringRuleBase
+  .omit({ projectId: true })
+  .partial();
+
+export type RecurringRuleInput = z.infer<typeof recurringRuleSchema>;
+export type UpdateRecurringRuleInput = z.infer<typeof updateRecurringRuleSchema>;
+
+// ---------- Отчёты (SPEC 7.3.3) ----------
+
+export const reportQuerySchema = z.object({
+  project: z.string().trim().optional(),
+  from: z.string().trim().optional(),
+  to: z.string().trim().optional(),
+  stuckDays: z.coerce.number().int().min(1).max(365).default(3),
+});
+
+export type ReportQuery = z.infer<typeof reportQuerySchema>;
 
 /** Первая ошибка каждого поля — в формат поля формы (SPEC 6.3). */
 export function zodFields(error: import("zod").ZodError): Record<string, string> {

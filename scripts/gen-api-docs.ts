@@ -13,17 +13,22 @@ import path from "node:path";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { SESSION_COOKIE } from "../src/lib/auth-constants";
+import { CLOSE_DECISIONS } from "../src/lib/sprints";
 import {
+  closeSprintSchema,
   commentSchema,
   createIssueSchema,
   createLabelSchema,
   createProjectSchema,
+  createSprintSchema,
   issueFilterSchema,
   linkSchema,
   quickAddSchema,
+  timerActionSchema,
   updateIssueSchema,
   updateLabelSchema,
   updateProjectSchema,
+  updateSprintSchema,
 } from "../src/lib/validation";
 
 type Json = Record<string, unknown>;
@@ -121,6 +126,10 @@ const schemas: Record<string, Json> = {
   QuickAdd: jsonSchema(quickAddSchema),
   Comment: jsonSchema(commentSchema),
   Link: jsonSchema(linkSchema),
+  CreateSprint: jsonSchema(createSprintSchema),
+  UpdateSprint: jsonSchema(updateSprintSchema),
+  CloseSprint: jsonSchema(closeSprintSchema),
+  TimerAction: jsonSchema(timerActionSchema),
   // Тела специальных режимов, которых нет в Zod-контракте REST:
   // разбираются в route handlers, поэтому описаны здесь явно.
   QuickAddIssueBody: {
@@ -151,6 +160,20 @@ const schemas: Record<string, Json> = {
     required: ["archived"],
     description: "Архивирование проекта отдельным флагом",
     properties: { archived: { type: "boolean" } },
+  },
+  SprintActionBody: {
+    type: "object",
+    required: ["action"],
+    description:
+      "Управление жизненным циклом спринта: start фиксирует состав, close требует decision по незакрытым задачам, reopen возвращает спринт в работу",
+    properties: {
+      action: { type: "string", enum: ["start", "close", "reopen"] },
+      decision: {
+        type: "string",
+        enum: [...CLOSE_DECISIONS],
+        description: "Что сделать с незакрытыми задачами при `close` (обязателен, если есть незакрытые)",
+      },
+    },
   },
 };
 
@@ -366,6 +389,120 @@ const ENDPOINTS: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/sprints",
+    tag: "Спринты",
+    summary: "Спринты проекта: активный, запланированные, завершённые",
+    response: "{ sprints }",
+    params: [
+      {
+        name: "project",
+        in: "query",
+        required: true,
+        description: "Ключ проекта",
+        schema: { type: "string" },
+      },
+    ],
+  },
+  {
+    method: "POST",
+    path: "/sprints",
+    tag: "Спринты",
+    status: 201,
+    summary: "Создать спринт (один активный на проект)",
+    response: "{ sprint }",
+    body: "CreateSprint",
+  },
+  {
+    method: "GET",
+    path: "/sprints/{id}",
+    tag: "Спринты",
+    summary: "Спринт по идентификатору, со статистикой и составом",
+    response: "{ sprint }",
+  },
+  {
+    method: "PATCH",
+    path: "/sprints/{id}",
+    tag: "Спринты",
+    summary: "Изменить спринт (название, цель, даты)",
+    response: "{ sprint }",
+    body: "UpdateSprint",
+  },
+  {
+    method: "DELETE",
+    path: "/sprints/{id}",
+    tag: "Спринты",
+    summary: "Удалить спринт (только незапущенный)",
+    response: "{ deleted: true }",
+  },
+  {
+    method: "POST",
+    path: "/sprints/{id}/close",
+    tag: "Спринты",
+    summary: "Жизненный цикл спринта: start фиксирует состав, close закрывает, reopen переоткрывает",
+    response: "{ sprint }",
+    body: "SprintActionBody",
+  },
+  {
+    method: "GET",
+    path: "/issues/{key}/timer",
+    tag: "Время",
+    summary: "Активный таймер пользователя (один на пользователя)",
+    response: "{ timer } — null, если таймер не запущен",
+  },
+  {
+    method: "POST",
+    path: "/issues/{key}/timer",
+    tag: "Время",
+    summary: "Запустить таймер на задаче или остановить текущий (stop — без привязки к задаче)",
+    response: "{ timer } при `start`, `{ entry }` при `stop`",
+    body: "TimerAction",
+  },
+  {
+    method: "GET",
+    path: "/reports/summary",
+    tag: "Отчёты",
+    summary: "Сводка отчёта за период: статусы, типы, метки, время vs оценки, затяжные и «застрявшие»",
+    response: "{ report }",
+    params: [
+      {
+        name: "project",
+        in: "query",
+        required: false,
+        description: "Ключ проекта; без него — по всем проектам",
+        schema: { type: "string" },
+      },
+      {
+        name: "from",
+        in: "query",
+        required: false,
+        description: "Начало периода, `YYYY-MM-DD` (по умолчанию — месяц назад)",
+        schema: { type: "string", format: "date" },
+      },
+      {
+        name: "to",
+        in: "query",
+        required: false,
+        description: "Конец периода, `YYYY-MM-DD` (по умолчанию — сегодня)",
+        schema: { type: "string", format: "date" },
+      },
+      {
+        name: "stuckDays",
+        in: "query",
+        required: false,
+        description: "Порог «застрявших» задач в статусе «В работе», дней (по умолчанию 3)",
+        schema: { type: "integer", default: 3 },
+      },
+      {
+        name: "format",
+        in: "query",
+        required: false,
+        description: "`md` — отдать отчётом файлом в Markdown (SPEC 7.3.3), вместо JSON",
+        schema: { type: "string", enum: ["md"] },
+      },
+    ],
+  },
+  {
+    method: "GET",
     path: "/labels",
     tag: "Метки",
     summary: "Список меток",
@@ -486,7 +623,12 @@ function pathParams(template: string): Param[] {
     name,
     in: "path" as const,
     required: true,
-    description: name === "key" ? "Ключ задачи или проекта, например ACM-12" : "Идентификатор связи",
+    description:
+      name === "key"
+        ? "Ключ задачи или проекта, например ACM-12"
+        : name === "id"
+          ? "Идентификатор связи или спринта"
+          : "Идентификатор ресурса",
     schema: { type: "string" },
   }));
 }
@@ -584,7 +726,7 @@ const lines: string[] = [
   "",
   "- Базовый путь: `/api/v1`.",
   `- Аутентификация: сессионная cookie \`${SESSION_COOKIE}\`; без неё — \`401 UNAUTHORIZED\` (кроме \`GET /healthz\`).`,
-  "- Успешные ответы обёрнуты в `{ \"data\": ... }`; исключения — `GET /healthz` и `GET /issues/{key}/prompt.md` (чистый текст).",
+  "- Успешные ответы обёрнуты в `{ \"data\": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md` и `GET /reports/summary?format=md` (чистый текст).",
   "- Тела запросов валидируются схемами из `src/lib/validation.ts`; они же лежат в `components.schemas`.",
   "",
   "## Формат ошибок (SPEC 6.3)",

@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Keyboard,
+  Command,
   Sun,
   Moon,
   Menu,
@@ -17,6 +18,7 @@ import {
   Archive,
   PanelLeft,
   LogOut,
+  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -24,6 +26,7 @@ import { useHotkeys } from "@/lib/keyboard";
 import { useTheme } from "@/components/layout/theme";
 import { QuickAddModal } from "@/components/issue/quick-add-modal";
 import { SearchDialog } from "@/components/search/search-dialog";
+import { CommandPalette } from "@/components/search/command-palette";
 import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
 import { actionLogout } from "@/app/actions/auth";
 
@@ -60,6 +63,7 @@ export function AppShell({
   const [quickAddOpen, setQuickAddOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [navCollapsed, setNavCollapsed] = React.useState(false);
 
@@ -77,9 +81,12 @@ export function AppShell({
     () => ({
       n: () => setQuickAddOpen(true),
       "/": () => setSearchOpen(true),
+      "mod+k": () => setPaletteOpen((prev) => !prev),
       "shift+?": () => setShortcutsOpen((prev) => !prev),
       t: () => setTheme(resolved === "dark" ? "light" : "dark"),
       "g d": () => router.push("/dashboard"),
+      "g p": () => router.push("/dashboard"),
+      "g r": () => router.push("/reports"),
       "g s": () => router.push("/settings"),
       "g b": () => {
         if (activeProjectKey) router.push(`/projects/${activeProjectKey}`);
@@ -136,6 +143,9 @@ export function AppShell({
         <nav className="scrollbar-slim flex-1 overflow-y-auto px-2 py-3">
           <NavLink href="/dashboard" icon={LayoutDashboard} active={pathname === "/dashboard"} collapsed={navCollapsed}>
             Проекты
+          </NavLink>
+          <NavLink href="/reports" icon={BarChart3} active={pathname === "/reports"} collapsed={navCollapsed}>
+            Отчёты
           </NavLink>
 
           {!navCollapsed ? (
@@ -268,6 +278,15 @@ export function AppShell({
           </button>
 
           <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Палитра команд (Ctrl+K)"
+              title="Палитра команд — Ctrl+K"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Command size={16} />
+            </Button>
             <Button variant="primary" size="sm" onClick={() => setQuickAddOpen(true)}>
               <Plus size={15} />
               <span className="hidden sm:inline">Новая задача</span>
@@ -303,6 +322,21 @@ export function AppShell({
         projects={projects.map((p) => ({ id: p.id, key: p.key, name: p.name }))}
       />
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        projects={projects.map((p) => ({
+          key: p.key,
+          name: p.name,
+          color: p.color,
+          archived: p.archived,
+        }))}
+        activeProjectKey={activeProjectKey}
+        theme={resolved === "dark" ? "dark" : "light"}
+        onQuickAdd={() => setQuickAddOpen(true)}
+        onToggleTheme={() => setTheme(resolved === "dark" ? "light" : "dark")}
+        onShortcuts={() => setShortcutsOpen(true)}
+      />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
   );

@@ -4,8 +4,11 @@ import { FolderKanban, AlertTriangle } from "lucide-react";
 import { listProjects, type ProjectListItem } from "@/server/services/projects";
 import { listIssues } from "@/server/services/issues";
 import { listLabels, listSavedViews } from "@/server/services/labels";
+import { listSprints } from "@/server/services/sprints";
+import { spawnDueRecurring, type SpawnResult } from "@/server/services/recurring";
 import { getCurrentUser, getSettings } from "@/server/services/current-user";
 import { Board } from "@/components/board/board";
+import { SprintPanel } from "@/components/sprint/sprint-panel";
 import { FilterBarClient } from "@/components/filters/filter-bar-client";
 import { EmptyState, Badge } from "@/components/ui/primitives";
 import { ProjectFormDialog } from "@/components/layout/project-form-dialog";
@@ -49,18 +52,25 @@ export default async function ProjectBoardPage({
   const filters = parseFilters(raw);
   const sort = parseSort(raw.sort, parseSort(settings.boardSort));
 
-  const { issues } = await listIssues({
-    projectId: project.id,
-    statuses: filters.statuses,
-    priorities: filters.priorities,
-    types: filters.types,
-    labels: filters.labels,
-    labelMode: filters.labelMode,
-    search: filters.search || undefined,
-    due: filters.due || undefined,
-    sort,
-    limit: 200,
-  });
+  // Ленивый спавн повторяющихся задач при открытии доски (SPEC 7.3.5):
+  // выполняется до списка, чтобы доска сразу показала новые экземпляры.
+  const spawn: SpawnResult = await spawnDueRecurring(project.id);
+
+  const [{ issues }, sprints] = await Promise.all([
+    listIssues({
+      projectId: project.id,
+      statuses: filters.statuses,
+      priorities: filters.priorities,
+      types: filters.types,
+      labels: filters.labels,
+      labelMode: filters.labelMode,
+      search: filters.search || undefined,
+      due: filters.due || undefined,
+      sort,
+      limit: 200,
+    }),
+    listSprints(project.id),
+  ]);
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
@@ -84,6 +94,10 @@ export default async function ProjectBoardPage({
           initialIssues={issues}
           wipLimit={project.wipLimit}
           compact={settings.compactCards}
+          spawnNotice={
+            spawn.created.length > 0 || spawn.autoCompleted.length > 0 ? spawn : null
+          }
+          sprintPanel={<SprintPanel sprints={sprints} projectId={project.id} />}
           emptyState={
             <EmptyState
               icon={FolderKanban}
