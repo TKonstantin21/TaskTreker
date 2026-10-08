@@ -141,8 +141,11 @@ async function positionAtEnd(
   return (last?.position ?? 0) + POSITION_STEP;
 }
 
-/** Создаёт метки, которых ещё нет, и возвращает список connect-условий. */
-async function connectLabels(
+/**
+ * Создаёт метки, которых ещё нет, и возвращает список connect-условий.
+ * Вызывается внутри транзакции (создание задачи, импорт — SPEC 6.6).
+ */
+export async function connectLabels(
   tx: Prisma.TransactionClient,
   names: string[],
 ): Promise<Prisma.LabelCreateNestedManyWithoutIssuesInput> {

@@ -22,6 +22,13 @@ jobs:
       - name: Генерация Prisma Client
         run: npx prisma generate
 
+      # Интеграционный round-trip импорта/экспорта (tests/import-export-db.test.ts)
+      # работает только с реальной базой; путь абсолютный — его же увидит vitest.
+      - name: База данных для интеграционных тестов
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: file:${{ github.workspace }}/prisma/dev.db
+
       - name: Приёмка (typecheck + lint + тесты с покрытием)
         run: npm run verify
 

@@ -25,6 +25,13 @@ import {
 import { Badge } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  MenuItem,
+  MenuLabel,
+} from "@/components/ui/popover";
 import { MarkdownView } from "@/components/issue/markdown-view";
 import { PromptBlock } from "@/components/issue/prompt-block";
 import {
@@ -42,6 +49,7 @@ import {
   type IssueTimePatch,
 } from "@/components/time/issue-time-panel";
 import { useToast } from "@/components/ui/toast";
+import type { ExportFormat } from "@/lib/import-export";
 import {
   actionDeleteIssue,
   actionGetPrompt,
@@ -216,6 +224,11 @@ export function IssueDetail({
     URL.revokeObjectURL(url);
   };
 
+  /** Выгрузка задачи файлом (SPEC 7.2.5): json/md/csv. */
+  const exportIssue = (format: ExportFormat) => {
+    window.location.assign(`/api/v1/export?format=${format}&issue=${issue.key}`);
+  };
+
   const remove = async () => {
     const confirmed = window.confirm(`Удалить ${issue.key}? Действие необратимо.`);
     if (!confirmed) return;
@@ -279,6 +292,20 @@ export function IssueDetail({
             <Download size={13} />
             Скачать .md
           </Button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="sm">
+                <Download size={13} />
+                Экспорт
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end">
+              <MenuLabel>Выгрузить задачу</MenuLabel>
+              <MenuItem onClick={() => exportIssue("json")}>JSON — полный перенос</MenuItem>
+              <MenuItem onClick={() => exportIssue("md")}>Markdown — чек-лист</MenuItem>
+              <MenuItem onClick={() => exportIssue("csv")}>CSV — таблица</MenuItem>
+            </PopoverContent>
+          </Popover>
           <Button variant="danger" size="sm" onClick={remove}>
             <Trash2 size={13} />
             Удалить

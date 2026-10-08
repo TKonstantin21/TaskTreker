@@ -175,6 +175,27 @@ const schemas: Record<string, Json> = {
       },
     },
   },
+  ImportBody: {
+    type: "object",
+    required: ["file", "project"],
+    description:
+      "multipart/form-data: `file` — файл `.md`, `.csv` или `.json` (до 5 МБ, не более 500 задач), `project` — проект назначения",
+    properties: {
+      file: { type: "string", format: "binary", description: "Файл импорта" },
+      project: { type: "string", description: "Ключ проекта, куда создаются задачи" },
+      mode: {
+        type: "string",
+        enum: ["skip", "duplicate"],
+        default: "skip",
+        description: "`skip` — пропустить существующие по ключу, `duplicate` — создать дубликаты",
+      },
+      dryRun: {
+        type: "string",
+        enum: ["1"],
+        description: "Предпросмотр: counts, первые 10 строк и ошибки разбора — без записи в базу",
+      },
+    },
+  },
 };
 
 // ---------------------------------------------------------------- параметры
@@ -596,6 +617,48 @@ const ENDPOINTS: Endpoint[] = [
       },
     ],
   },
+  {
+    method: "GET",
+    path: "/export",
+    tag: "Импорт/экспорт",
+    summary:
+      "Файл выгрузки (SPEC 6.6): проект в любом формате, все данные инсталляции — только JSON, одна задача — по `issue`",
+    response: "Файл с заголовками Content-Type и Content-Disposition: attachment",
+    params: [
+      {
+        name: "format",
+        in: "query",
+        required: true,
+        description: "Формат файла",
+        schema: { type: "string", enum: ["json", "md", "csv"] },
+      },
+      {
+        name: "project",
+        in: "query",
+        required: false,
+        description: "Ключ проекта; без него — все данные (только формат json, бэкап SPEC 7.1.10)",
+        schema: { type: "string" },
+      },
+      {
+        name: "issue",
+        in: "query",
+        required: false,
+        description: "Ключ задачи — выгрузить одну задачу (SPEC 7.2.5)",
+        schema: { type: "string" },
+      },
+    ],
+  },
+  {
+    method: "POST",
+    path: "/import",
+    tag: "Импорт/экспорт",
+    status: 201,
+    summary:
+      "Импорт .md/.csv/.json (SPEC 6.6): сначала предпросмотр через dryRun, затем создание одной транзакцией",
+    response:
+      "{ parsed, created, skipped, errors: [{ line, message }], preview: первые 10 строк разбора }",
+    body: "ImportBody",
+  },
 ];
 
 // ---------------------------------------------------------------- сборка OpenAPI
@@ -726,7 +789,7 @@ const lines: string[] = [
   "",
   "- Базовый путь: `/api/v1`.",
   `- Аутентификация: сессионная cookie \`${SESSION_COOKIE}\`; без неё — \`401 UNAUTHORIZED\` (кроме \`GET /healthz\`).`,
-  "- Успешные ответы обёрнуты в `{ \"data\": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md` и `GET /reports/summary?format=md` (чистый текст).",
+  "- Успешные ответы обёрнуты в `{ \"data\": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md`, `GET /reports/summary?format=md` и `GET /export` (отдают файл, а не JSON).",
   "- Тела запросов валидируются схемами из `src/lib/validation.ts`; они же лежат в `components.schemas`.",
   "",
   "## Формат ошибок (SPEC 6.3)",

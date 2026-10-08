@@ -5,7 +5,7 @@
 
 - Базовый путь: `/api/v1`.
 - Аутентификация: сессионная cookie `tt_session`; без неё — `401 UNAUTHORIZED` (кроме `GET /healthz`).
-- Успешные ответы обёрнуты в `{ "data": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md` и `GET /reports/summary?format=md` (чистый текст).
+- Успешные ответы обёрнуты в `{ "data": ... }`; исключения — `GET /healthz`, `GET /issues/{key}/prompt.md`, `GET /reports/summary?format=md` и `GET /export` (отдают файл, а не JSON).
 - Тела запросов валидируются схемами из `src/lib/validation.ts`; они же лежат в `components.schemas`.
 
 ## Формат ошибок (SPEC 6.3)
@@ -68,6 +68,8 @@
 | PATCH | `/projects/{key}` | Изменить проект; архивирование — { archived } | cookie | `{ project }` |
 | DELETE | `/projects/{key}` | Удалить проект (нужен confirm с ключом проекта) | cookie | `{ key, deleted: true }` |
 | GET | `/search` | Быстрый поиск по задачам | cookie | `{ query, issues }` |
+| GET | `/export` | Файл выгрузки (SPEC 6.6): проект в любом формате, все данные инсталляции — только JSON, одна задача — по `issue` | cookie | `Файл с заголовками Content-Type и Content-Disposition: attachment` |
+| POST | `/import` | Импорт .md/.csv/.json (SPEC 6.6): сначала предпросмотр через dryRun, затем создание одной транзакцией | cookie | `{ parsed, created, skipped, errors: [{ line, message }], preview: первые 10 строк разбора }` |
 
 ## OpenAPI 3.1
 
@@ -120,6 +122,9 @@
     },
     {
       "name": "Проекты"
+    },
+    {
+      "name": "Импорт/экспорт"
     }
   ],
   "security": [
@@ -945,6 +950,41 @@
               "KEEP"
             ],
             "description": "Что сделать с незакрытыми задачами при `close` (обязателен, если есть незакрытые)"
+          }
+        }
+      },
+      "ImportBody": {
+        "type": "object",
+        "required": [
+          "file",
+          "project"
+        ],
+        "description": "multipart/form-data: `file` — файл `.md`, `.csv` или `.json` (до 5 МБ, не более 500 задач), `project` — проект назначения",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Файл импорта"
+          },
+          "project": {
+            "type": "string",
+            "description": "Ключ проекта, куда создаются задачи"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "duplicate"
+            ],
+            "default": "skip",
+            "description": "`skip` — пропустить существующие по ключу, `duplicate` — создать дубликаты"
+          },
+          "dryRun": {
+            "type": "string",
+            "enum": [
+              "1"
+            ],
+            "description": "Предпросмотр: counts, первые 10 строк и ошибки разбора — без записи в базу"
           }
         }
       }
@@ -2793,6 +2833,130 @@
             }
           }
         ]
+      }
+    },
+    "/export": {
+      "get": {
+        "summary": "Файл выгрузки (SPEC 6.6): проект в любом формате, все данные инсталляции — только JSON, одна задача — по `issue`",
+        "tags": [
+          "Импорт/экспорт"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Файл с заголовками Content-Type и Content-Disposition: attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "Файл с заголовками Content-Type и Content-Disposition: attachment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "description": "Формат файла",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "md",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "description": "Ключ проекта; без него — все данные (только формат json, бэкап SPEC 7.1.10)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issue",
+            "in": "query",
+            "required": false,
+            "description": "Ключ задачи — выгрузить одну задачу (SPEC 7.2.5)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/import": {
+      "post": {
+        "summary": "Импорт .md/.csv/.json (SPEC 6.6): сначала предпросмотр через dryRun, затем создание одной транзакцией",
+        "tags": [
+          "Импорт/экспорт"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "{ parsed, created, skipped, errors: [{ line, message }], preview: первые 10 строк разбора }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "{ parsed, created, skipped, errors: [{ line, message }], preview: первые 10 строк разбора }"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          }
+        }
       }
     }
   }

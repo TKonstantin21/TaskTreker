@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { wouldCreateBlockCycle } from "@/lib/links";
 import { linkSchema, type LinkInput } from "@/lib/validation";
 import { getIssueDtoByKey } from "@/server/services/issues";
 
@@ -20,6 +21,19 @@ export async function addLink(fromId: string, input: LinkInput) {
   if (to.id === fromId) {
     throw AppError.validation("Нельзя связать задачу саму с собой");
   }
+
+  // Цикл блокировок (SPEC 7.2.3, критерий приёмки этапа 2 №4): 422 и без записи.
+  const blocking = await prisma.issueLink.findMany({
+    where: { type: { in: ["BLOCKS", "BLOCKED_BY"] } },
+    select: { fromId: true, toId: true, type: true },
+  });
+  if (wouldCreateBlockCycle(blocking, { fromId, toId: to.id, type: parsed.data.type })) {
+    throw new AppError(
+      "INVALID_TRANSITION",
+      "Такая связь создаст цикл блокировок — задачи зависли бы друг от друга",
+    );
+  }
+
   return prisma.issueLink.upsert({
     where: { fromId_toId_type: { fromId, toId: to.id, type: parsed.data.type } },
     update: {},

@@ -6,6 +6,7 @@ import { listRecurringRules } from "@/server/services/recurring";
 import { SettingsPanel } from "@/components/settings/settings-panel";
 import { TemplatesSection } from "@/components/settings/templates-section";
 import { RecurringSection } from "@/components/settings/recurring-section";
+import { ImportExportSection } from "@/components/settings/import-export-section";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,11 @@ export default async function SettingsPage() {
             name: project.name,
             archived: project.archived,
           }))}
+        />
+        <ImportExportSection
+          projects={projects
+            .filter((project) => !project.archived)
+            .map((project) => ({ key: project.key, name: project.name }))}
         />
       </div>
     </>
