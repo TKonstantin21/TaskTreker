@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { parseQuickAdd, describeTokens, templateToQuickAddLine } from "@/lib/quick-add";
 import { cn } from "@/lib/utils";
+import { useOfflineQueue } from "@/components/offline/offline-provider";
 import { actionQuickAdd } from "@/app/actions";
 import { actionListTemplates } from "@/app/actions/stage3";
 import type { TemplateDto } from "@/server/services/templates";
@@ -31,6 +32,7 @@ export function QuickAddModal({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const { online, enqueueCreate } = useOfflineQueue();
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = React.useState("");
   const [pending, setPending] = React.useState(false);
@@ -71,6 +73,19 @@ export function QuickAddModal({
 
   const submit = async () => {
     if (!parsed || !parsed.ok || pending) return;
+
+    // Офлайн: строка уходит в очередь и создастся при подключении (SPEC, этап 4).
+    if (!online) {
+      enqueueCreate({ input: value, projectId: defaultProject?.id });
+      onOpenChange(false);
+      toast.push({
+        tone: "info",
+        title: "Сохранено офлайн",
+        description: "Задача создастся автоматически при подключении",
+      });
+      return;
+    }
+
     setPending(true);
     const result = await actionQuickAdd({ input: value, projectId: defaultProject?.id });
     setPending(false);

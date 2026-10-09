@@ -1,7 +1,10 @@
-/* Service worker TaskTreker (SPEC, этап 4): кэш статики и офлайн-просмотр
- * посещённых страниц. Записи офлайн не очередьются — изменения требуют сети
- * (см. KNOWN_ISSUES). Версия в имени кэша: bump при изменениях sw. */
-const VERSION = "tt-v1";
+/* Service worker TaskTreker (SPEC, этап 4): кэш статики, офлайн-просмотр
+ * посещённых страниц и фоновая синхронизация очереди изменений. Сами
+ * операции воспроизводит страница (Server Actions), поэтому SW по событию
+ * `sync` лишь будит открытые вкладки сообщением `tt-flush`. Версия в имени
+ * кэша: bump при изменениях sw и претешированных файлов (манифест обновляется
+ * без бампа — он хранится network-first). */
+const VERSION = "tt-v3";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 
@@ -49,6 +52,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Манифест (иконки, ярлыки) обновляется чаще, чем версия sw: cache-first
+  // заморозил бы старую иконку до бампа. Офлайн берём сохранённую копию.
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(networkFirstAsset(request));
+    return;
+  }
+
   event.respondWith(cacheFirst(request));
 });
 
@@ -82,4 +92,36 @@ async function cacheFirst(request) {
   const response = await fetch(request);
   if (response.ok) cache.put(request, response.clone());
   return response;
+}
+
+/** Манифест: сеть → обновляем кэш, офлайн → сохранённая копия. */
+async function networkFirstAsset(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    return Response.error();
+  }
+}
+
+/**
+ * Фоновая синхронизация (Background Sync): будим открытые вкладки, чтобы
+ * страница отправила накопленную офлайн-очередь. Если вкладок нет, очередь
+ * останется в localStorage и уйдёт при следующем открытии.
+ */
+self.addEventListener("sync", (event) => {
+  if (event.tag === "tt-sync") {
+    event.waitUntil(notifyClients());
+  }
+});
+
+async function notifyClients() {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) {
+    client.postMessage({ type: "tt-flush" });
+  }
 }

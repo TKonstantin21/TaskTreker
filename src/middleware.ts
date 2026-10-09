@@ -23,7 +23,9 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Всё, кроме статики, API v1 (у него свои 401) и служебных файлов Next.js.
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|bmp|txt|xml|webmanifest)$).*)",
+    // Всё, кроме статики, API v1 (у него свои 401), служебных файлов Next.js
+    // и самого service worker: он должен обновляться, даже когда cookie нет,
+    // иначе браузер получает HTML логина вместо скрипта и бросает регистрацию.
+    "/((?!api|_next/static|_next/image|favicon.ico|sw\\.js$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|bmp|txt|xml|webmanifest)$).*)",
   ],
 };

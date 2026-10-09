@@ -6,6 +6,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { actionAddComment, actionDeleteComment, type ActionResult } from "@/app/actions";
+import { useOfflineQueue } from "@/components/offline/offline-provider";
+import { useToast } from "@/components/ui/toast";
 import { Trash2, Send } from "lucide-react";
 
 type Comment = {
@@ -22,6 +24,9 @@ type Props = {
 };
 
 export function CommentThread({ issueKey, comments }: Props) {
+  const { online, enqueueComment } = useOfflineQueue();
+  const toast = useToast();
+
   const [addState, addAction, addPending] = useActionState(
     async (
       _: ActionResult<{ id: string }> | null,
@@ -29,6 +34,19 @@ export function CommentThread({ issueKey, comments }: Props) {
     ): Promise<ActionResult<{ id: string }>> => {
       const body = String(formData.get("body") ?? "").trim();
       if (!body) return { ok: false, error: "Введите комментарий" };
+
+      // Без сети комментарий ложится в общую очередь (SPEC, этап 4) и уйдёт
+      // при подключении; черновик чистим сразу, как при успешной отправке.
+      if (!online) {
+        enqueueComment({ issueKey, body });
+        toast.push({
+          tone: "info",
+          title: "Сохранено офлайн",
+          description: `${issueKey}: комментарий отправится при подключении`,
+        });
+        return { ok: true, data: { id: `pending-${Date.now()}` } };
+      }
+
       return actionAddComment(issueKey, body);
     },
     null,
