@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TaskTreker — презентация проекта</title>
+<meta name="description" content="TaskTreker — трекер задач, где задача = готовый промпт для ИИ-агента. Портфолио-презентация." />
+<style>
+  :root{
+    --bg:#08090f;
+    --bg2:#0d0f18;
+    --panel:rgba(255,255,255,.035);
+    --line:rgba(255,255,255,.09);
+    --txt:#e9ebf4;
+    --muted:#9aa2ba;
+    --a1:#6366f1;
+    --a2:#a855f7;
+    --a3:#22d3ee;
+    --ok:#34d399;
+    --warn:#fbbf24;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:
+      radial-gradient(1200px 700px at 12% -10%, rgba(99,102,241,.20), transparent 60%),
+      radial-gradient(900px 600px at 105% 10%, rgba(168,85,247,.16), transparent 55%),
+      radial-gradient(1000px 800px at 50% 120%, rgba(34,211,238,.12), transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;
+    font-size:16px;line-height:1.55;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(1200px 800px at 50% 40%,#000 30%,transparent 85%);
+  }
+
+  /* ---------- прогресс и HUD ---------- */
+  .progress{position:fixed;top:0;left:0;right:0;height:3px;background:rgba(255,255,255,.06);z-index:40}
+  .progress i{display:block;height:100%;width:6%;background:linear-gradient(90deg,var(--a1),var(--a2),var(--a3));transition:width .35s cubic-bezier(.4,0,.2,1)}
+  .hud{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;padding:10px 18px;z-index:40;
+    font-size:12.5px;color:var(--muted);background:linear-gradient(to top,rgba(8,9,15,.9),transparent)}
+  .hud .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;letter-spacing:.04em;text-transform:uppercase;font-size:11px}
+  .hud kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:rgba(255,255,255,.05);color:var(--txt)}
+  .nav{display:flex;gap:8px;align-items:center}
+  .nav button{
+    font:inherit;font-size:13px;color:var(--txt);background:rgba(255,255,255,.06);
+    border:1px solid var(--line);border-radius:9px;padding:5px 11px;cursor:pointer;transition:.15s}
+  .nav button:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.25)}
+  .nav .count{font-family:var(--mono);color:var(--txt);min-width:58px;text-align:center}
+  .hide-hint{display:inline}
+
+  /* ---------- слайды ---------- */
+  .deck{position:relative;height:100dvh}
+  .slide{
+    position:absolute;inset:0;display:none;overflow-y:auto;overflow-x:hidden;
+    padding:clamp(16px,3.2vh,48px) clamp(15px,4.5vw,86px) 74px;
+  }
+  .slide.is-active{display:block;animation:in .4s cubic-bezier(.2,.7,.3,1) both}
+  .slide.center-slide.is-active{display:flex;flex-direction:column;justify-content:safe center}
+  .slide.is-active > *{animation:in .45s cubic-bezier(.2,.7,.3,1) both}
+  .slide.is-active > *:nth-child(2){animation-delay:.06s}
+  .slide.is-active > *:nth-child(3){animation-delay:.12s}
+  .slide.is-active > *:nth-child(4){animation-delay:.18s}
+  @keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .wrap{max-width:1180px;margin:0 auto}
+  .center{width:100%;max-width:1180px;margin:0 auto}
+
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 13px;background:rgba(255,255,255,.04)}
+  .kicker::before{content:"";width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,var(--a1),var(--a3))}
+  h1{font-size:clamp(2.3rem,6.4vw,4.6rem);line-height:1.03;letter-spacing:-.03em;margin:.3em 0 .28em;font-weight:800}
+  h2{font-size:clamp(1.55rem,3.3vw,2.5rem);line-height:1.12;letter-spacing:-.02em;margin:.3em 0 .4em;font-weight:750}
+  h3{font-size:.97rem;margin:0 0 6px;font-weight:650}
+  p{margin:0 0 .7em;color:var(--muted)}
+  .lead{font-size:clamp(.98rem,1.6vw,1.22rem);color:#c6cbdd;max-width:62ch}
+  .grad{background:linear-gradient(100deg,#c7d2fe 0%,#e9d5ff 40%,#a5f3fc 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  strong{color:var(--txt);font-weight:650}
+  em{font-style:normal;color:var(--a3)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .chip{font-size:12.5px;color:#cbd2e6;border:1px solid var(--line);background:rgba(255,255,255,.045);
+    border-radius:999px;padding:5px 12px}
+  .chip b{color:#fff;font-weight:600}
+
+  .grid{display:grid;gap:12px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(225px,1fr))}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:14px 16px;backdrop-filter:blur(6px)}
+  .card .ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:15px;margin-bottom:9px;
+    background:linear-gradient(135deg,rgba(99,102,241,.35),rgba(34,211,238,.22));border:1px solid rgba(255,255,255,.12)}
+  .card p{font-size:14px;margin:0}
+  .card ul,.slide ul{margin:.35em 0 0;padding-left:17px;color:var(--muted);font-size:14px}
+  .card li{margin:4px 0}
+  .num{font-family:var(--mono);font-size:12px;color:var(--a3);letter-spacing:.1em}
+
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:6px}
+  .metric{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px 15px}
+  .metric b{display:block;font-size:clamp(1.6rem,3.7vw,2.6rem);font-weight:800;letter-spacing:-.03em;line-height:1;
+    background:linear-gradient(120deg,#a5b4fc,#e9d5ff 55%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .metric span{display:block;margin-top:6px;font-size:12.5px;color:var(--muted)}
+
+  .term{font-family:var(--mono);font-size:13px;background:#06070c;border:1px solid var(--line);border-radius:13px;
+    padding:13px 15px;overflow-x:auto;white-space:pre;color:#d5daf0;box-shadow:inset 0 0 40px rgba(99,102,241,.07)}
+  .term .c{color:#7dd3fc}.term .k{color:#f0abfc}.term .g{color:#86efac}.term .m{color:#8b93ad}
+  .term .prompt{color:#a78bfa}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:600}
+  td code,.tk{font-family:var(--mono);font-size:13px;color:#a5f3fc;background:rgba(34,211,238,.09);
+    border:1px solid rgba(34,211,238,.2);border-radius:6px;padding:1px 6px;white-space:nowrap}
+
+  .layer{display:flex;flex-direction:column;gap:8px}
+  .layer div{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:rgba(255,255,255,.04);
+    display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+  .layer div b{font-size:14.5px}
+  .layer div span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .arrow{display:grid;place-items:center;color:var(--a3);font-size:14px;letter-spacing:.2em}
+
+  .tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:8px}
+  .tl .step{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px}
+  .tl .step::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;border-radius:16px 16px 0 0;
+    background:linear-gradient(90deg,var(--a1),var(--a3))}
+  .tl .step.done::before{background:linear-gradient(90deg,var(--ok),var(--a3))}
+  .tl .step .st{font-family:var(--mono);font-size:11.5px;color:var(--ok);letter-spacing:.08em}
+  .tl .step.todo .st{color:var(--warn)}
+
+  .quote{border-left:3px solid var(--a2);padding:2px 0 2px 16px;color:#cdd3e6;font-size:clamp(1rem,1.8vw,1.35rem);max-width:60ch}
+  .note{font-size:13px;color:var(--muted);margin-top:14px;display:flex;gap:8px;align-items:flex-start}
+  .split{display:grid;grid-template-columns:1.05fr .95fr;gap:20px;align-items:start}
+  @media (max-width:820px){.split{grid-template-columns:1fr}.hide-hint{display:none}}
+
+  /* компактный режим для низких окон и превью */
+  @media (max-height:760px){
+    body{font-size:15px}
+    h1{font-size:clamp(2.1rem,5.4vw,3.5rem)}
+    h2{font-size:clamp(1.4rem,3vw,2.1rem);margin:.25em 0 .3em}
+    .lead{font-size:clamp(.95rem,1.4vw,1.1rem)}
+    .card{padding:12px 13px}
+    .metric{padding:11px 13px}
+    .term{font-size:12.5px;padding:11px 13px}
+    th,td{padding:5px 7px}
+    .chips{margin-top:16px}
+    .quote{font-size:1.05rem}
+  }
+  @media (max-height:560px){
+    body{font-size:13.5px;line-height:1.45}
+    h1{font-size:clamp(1.7rem,5vw,2.5rem);margin:.2em 0 .2em}
+    h2{font-size:1.3rem;margin:.2em 0 .25em}
+    h3{font-size:.9rem}
+    .lead{font-size:.93rem}
+    .kicker{font-size:10px;padding:3px 9px;letter-spacing:.12em}
+    .card,.metric,.tl .step{padding:10px 12px;border-radius:12px}
+    .card .ico{width:26px;height:26px;font-size:13px;margin-bottom:7px}
+    .card p,.card li,ul{font-size:12.5px}
+    .metric b{font-size:1.45rem}
+    .metric span{font-size:11.5px;margin-top:4px}
+    .term{font-size:11.5px;padding:9px 11px;border-radius:10px}
+    table{font-size:12px}
+    th,td{padding:4px 6px}
+    .chip{font-size:11px;padding:3px 9px}
+    .chips{margin-top:12px;gap:6px}
+    .note,.quote{font-size:12.5px}
+    .layer div{padding:8px 11px}
+    .arrow{padding:1px 0}
+    .metrics{gap:9px}
+    .grid{gap:9px}
+  }
+
+  @media print{
+    body{overflow:visible;background:#fff;color:#111}
+    .progress,.hud{display:none}
+    .deck{height:auto}
+    .slide{display:block!important;position:relative;page-break-after:always;padding:40px;color:#111}
+    .card,.metric,.tl .step{border-color:#ddd;background:#fafafa}
+    h1,h2,h3,strong,.grad,.metric b{color:#111!important;-webkit-text-fill-color:#111}
+    p,.lead,li,td,th{color:#444}
+  }
+</style>
+</head>
+<body>
+
+<div class="progress"><i id="bar"></i></div>
+
+<main class="deck" id="deck">
+
+  <!-- 1 -->
+  <section class="slide center-slide" data-name="Титул">
+    <div class="center">
+      <span class="kicker">Портфолио · full-stack проект</span>
+      <h1>Task<span class="grad">Treker</span></h1>
+      <p class="lead">Трекер задач для вайбкодера-фрилансера, где <strong>задача = готовый промпт
+        для ИИ-агента</strong>: заполняете её как обычный трекер, а одной кнопкой получаете
+        структурированный контекст для агента.</p>
+      <div class="chips">
+        <span class="chip"><b>Next.js 15</b> App Router</span>
+        <span class="chip"><b>React 19</b></span>
+        <span class="chip"><b>TypeScript</b></span>
+        <span class="chip"><b>Prisma 6</b> + SQLite</span>
+        <span class="chip"><b>Tailwind 4</b> + Radix UI</span>
+        <span class="chip"><b>Vitest</b></span>
+        <span class="chip"><b>PWA</b> / офлайн</span>
+      </div>
+      <div class="metrics" style="margin-top:30px">
+        <div class="metric"><b>5</b><span>этапов ТЗ закрыто (0–4)</span></div>
+        <div class="metric"><b>317</b><span>автотестов</span></div>
+        <div class="metric"><b>96,8&nbsp;%</b><span>покрытия <code>src/lib</code></span></div>
+        <div class="metric"><b>0</b><span>ошибок typecheck и lint</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="slide" data-name="Идея">
+    <div class="wrap">
+      <span class="kicker">Центральная идея</span>
+      <h2>Задача — это уже бриф для агента</h2>
+      <div class="split">
+        <div>
+          <p class="lead">Никакой «воды» и копипасты контекста: проект, стек, репозиторий,
+            чек-лист, метки, дедлайн и оценка <strong>подставляются в промпт автоматически</strong>.</p>
+          <ul>
+            <li>Описание с Markdown и живым предпросмотром — как «бриф» для агента.</li>
+            <li>Чек-лист превращается в пункты плана, метки — в теги задачи.</li>
+            <li>Контекст проекта (репозиторий, стек) подтягивается из настроек проекта.</li>
+            <li>Готовый промпт — <em>«Скопировать»</em> или <em>«Скачать .md»</em>.</li>
+          </ul>
+          <div class="note">✎ Открывается на странице задачи: блок «Промпт для ИИ-агента».</div>
+        </div>
+        <div>
+          <div class="term"><span class="m">// что уходит агенту</span>
+<span class="prompt">#</span> <span class="g">ACM-14</span> Исправить дубли при импорте CSV
+<span class="k">Проект</span>   <span class="c">Acme Landing</span> · репо <span class="c">github.com/acme/site</span>
+<span class="k">Стек</span>      <span class="c">Next.js, Prisma, Tailwind</span>
+<span class="k">Метки</span>     <span class="c">#бэкенд</span> <span class="c">#импорт</span>   <span class="k">Приоритет</span> <span class="k">Срочно</span>
+<span class="k">Дедлайн</span>   <span class="c">2026-03-01</span>   <span class="k">Оценка</span> <span class="c">120 мин</span>
+<span class="k">Чек-лист</span>
+  <span class="g">[ ]</span> воспроизвести на тестовом CSV
+  <span class="g">[ ]</span> добавить дедупликацию по ключу
+  <span class="g">[ ]</span> покрыть тестом round-trip</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="slide" data-name="Зачем это">
+    <div class="wrap">
+      <span class="kicker">Проблема → решение</span>
+      <h2>Почему это кому-то нужно</h2>
+      <div class="grid g3">
+        <div class="card"><div class="ico">🧩</div>
+          <h3>Контекст теряется</h3>
+          <p>В «чистом» трекере задача живёт отдельно от репозитория, стека и договорённостей
+             по проекту — агенту приходится собирать контекст вручную.</p></div>
+        <div class="card"><div class="ico">🎲</div>
+          <h3>Агент угадывает</h3>
+          <p>Без формального брифа (чек-лист, метки, дедлайн, оценка) ответ агента
+             получается «примерно» — и его приходится переспрашивать.</p></div>
+        <div class="card"><div class="ico">🔁</div>
+          <h3>Одно и то же каждый раз</h3>
+          <p>Однотипные задачи копируются руками. Шаблоны и повторяющиеся правила
+             в TaskTreker создают их сами.</p></div>
+      </div>
+      <p class="quote" style="margin-top:26px">TaskTreker — один источник правды: задача
+        заполняется как в трекере, а промпт для агента собирается из неё же.</p>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="slide" data-name="Стек">
+    <div class="wrap">
+      <span class="kicker">Технологии</span>
+      <h2>Стек и почему он такой</h2>
+      <div class="grid g3">
+        <div class="card"><div class="ico">▲</div><h3>Next.js 15 · React 19</h3>
+          <p>App Router: серверные компоненты и Server Actions — минимум клиентского JS,
+             мутации без отдельного API-слоя.</p></div>
+        <div class="card"><div class="ico">TS</div><h3>TypeScript строго</h3>
+          <p>Типы DTO/Zod от схемы данных до UI; <code>tsc --noEmit</code> входит в
+             команду приёмки.</p></div>
+        <div class="card"><div class="ico">DB</div><h3>Prisma 6 + SQLite</h3>
+          <p>Схема и миграции в git, один файл базы, бэкап одной командой —
+             деплой без «инфраструктуры».</p></div>
+        <div class="card"><div class="ico">UI</div><h3>Tailwind 4 + Radix UI</h3>
+          <p>Доступные диалоги, меню и поповеры «из коробки»; dnd-kit —
+             перетаскивание с дробной сортировкой.</p></div>
+        <div class="card"><div class="ico">✓</div><h3>Zod везде</h3>
+          <p>Одна схема валидирует формы, query-параметры и REST — и же
+             генерирует OpenAPI-документацию.</p></div>
+        <div class="card"><div class="ico">🧪</div><h3>Vitest + Testing Library</h3>
+          <p>Юнит-тесты чистой логики и React-тесты интерактива; jsdom,
+             покрытие v8.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="slide" data-name="Архитектура">
+    <div class="wrap">
+      <span class="kicker">Архитектура</span>
+      <h2>Слои: сервер по умолчанию, логика — без React</h2>
+      <div class="split">
+        <div class="layer">
+          <div><b>UI — компоненты</b><span>src/components · board, issue, filters, offline</span></div>
+          <div class="arrow">↓ Server Actions &nbsp;·&nbsp; REST /api/v1 ↓</div>
+          <div><b>Серверный слой</b><span>src/app/actions · src/app/api</span></div>
+          <div class="arrow">↓</div>
+          <div><b>Сервисы (данные, правила)</b><span>src/server/services · issues, sprints, reports…</span></div>
+          <div class="arrow">↓</div>
+          <div><b>Prisma ORM → SQLite</b><span>prisma/schema.prisma + миграции</span></div>
+        </div>
+        <div class="grid" style="gap:14px">
+          <div class="card"><h3>Рядом — чистая логика</h3>
+            <p><code>src/lib</code>: быстрое добавление, сборка промпта, фильтры, валидация,
+               граф блокировок, офлайн-очередь. <strong>Не зависит</strong> от React и БД —
+               поэтому покрыта тестами на <em>96,8&nbsp;%</em>.</p></div>
+          <div class="card"><h3>Инженерные скрипты</h3>
+            <p><code>scripts/</code> — бэкап SQLite, генератор OpenAPI из Zod-схем,
+               генератор PNG-иконок (без внешних зависимостей).</p></div>
+          <div class="card"><h3>Доступ</h3>
+            <p>Аутентификация: <strong>argon2id</strong>, сессия в httpOnly-cookie
+               (<code>SameSite=Lax</code>, TTL 30 дней); защищённый роутинг в middleware.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section class="slide" data-name="Экраны">
+    <div class="wrap">
+      <span class="kicker">Продукт</span>
+      <h2>Три рабочих экрана</h2>
+      <div class="grid g3">
+        <div class="card"><div class="ico">▦</div><h3>Доска</h3>
+          <p>Колонки-статусы, drag &amp; drop с дробной сортировкой, WIP-лимиты,
+             панель спринта справа, клавиши <span class="tk">1–5</span> для статуса.</p></div>
+        <div class="card"><div class="ico">☰</div><h3>Список</h3>
+          <p>Таблица для большого объёма: фильтры, <span class="tk">j/k/x</span>
+             и панель массовых действий — «В работу», «Завершить», «В спринт».</p></div>
+        <div class="card"><div class="ico">◉</div><h3>Задача</h3>
+          <p>Свойства, Markdown с предпросмотром, чек-лист, таймер, комментарии,
+             связи-блокировки, активность и <strong>промпт</strong>.</p></div>
+      </div>
+      <div class="grid g3" style="margin-top:14px">
+        <div class="card"><h3>Фильтры, которые шарятся</h3>
+          <p>Состояние живёт в адресе ссылки: скопировал URL — коллега увидит ровно то же
+             представление. Плюс сохранённые представления.</p></div>
+        <div class="card"><h3>Отчёты</h3>
+          <p>Завершённые по дням, доли по статусам/типам/меткам, время и оценки,
+             «застрявшие», экспорт в <code>.md</code>.</p></div>
+        <div class="card"><h3>Настройки</h3>
+          <p>Тема, метки, шаблоны задач, повторяющиеся правила,
+             импорт/экспорт JSON · MD · CSV.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section class="slide" data-name="Быстрое добавление">
+    <div class="wrap">
+      <span class="kicker">UX · вход данных</span>
+      <h2>Задача одной строкой</h2>
+      <div class="term" style="margin-top:6px"><span class="prompt">$</span> <span class="c">n</span> <span class="m"># открывается строка быстрого ввода</span>
+<span class="g">ACM</span> <span class="k">#клиент-acme</span> <span class="k">!URGENT</span> <span class="k">@пн</span> <span class="k">?120</span> <span class="c">баг</span> <span class="m">--</span> Описать шаги воспроизведения</div>
+      <div class="split" style="margin-top:22px">
+        <table>
+          <thead><tr><th>Токен</th><th>Что задаёт</th></tr></thead>
+          <tbody>
+            <tr><td><code>@Acme</code> / <code>@ACM</code></td><td>проект</td></tr>
+            <tr><td><code>@пн</code> / <code>@2026-03-01</code></td><td>дедлайн</td></tr>
+            <tr><td><code>#метка</code></td><td>метка (создаётся на лету)</td></tr>
+            <tr><td><code>!URGENT</code> … <code>!LOWEST</code></td><td>приоритет</td></tr>
+            <tr><td><code>?120</code></td><td>оценка в минутах</td></tr>
+            <tr><td><code>баг / фича / задача / регламентная</code></td><td>тип</td></tr>
+            <tr><td><code>#!</code> и <code>--</code></td><td>в бэклог · многострочное описание</td></tr>
+          </tbody>
+        </table>
+        <div class="grid" style="gap:14px">
+          <div class="card"><h3>Разбор — без регулярок-комбайнов</h3>
+            <p>Токены парсятся посимвольно с учётом кавычек и «хвоста» <code>--</code>;
+               кривой ввод не создаёт мусорную задачу, а возвращает понятную ошибку.</p></div>
+          <div class="card"><h3>Шаблоны и повторы</h3>
+            <p>Однотипные задачи создаются из шаблона в один клик, а правила повтора
+               генерируют их сами по расписанию.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 -->
+  <section class="slide" data-name="Ритм работы">
+    <div class="wrap">
+      <span class="kicker">Этап 3 · «Ритм»</span>
+      <h2>Спринты, время, отчёты</h2>
+      <div class="grid g3">
+        <div class="card"><div class="ico">🏁</div><h3>Спринты</h3>
+          <ul>
+            <li>набор: drag карточки на панель или массово из списка;</li>
+            <li><strong>старт</strong> фиксирует состав;</li>
+            <li><strong>закрытие</strong> спрашивает судьбу незакрытых задач и даёт статистику;</li>
+            <li>ошиблись — <strong>переоткрытие</strong> спринта;</li>
+            <li>доска в режиме спринта: колонка «Отложено» по умолчанию скрыта.</li>
+          </ul></div>
+        <div class="card"><div class="ico">⏱</div><h3>Тайм-трекинг</h3>
+          <ul>
+            <li>таймер на карточке и в задаче <strong>переживает перезагрузку</strong>;</li>
+            <li>ручной ввод записей трудозатрат;</li>
+            <li>перевод в «Готово» просит подтвердить фактическое время;</li>
+            <li>факт против оценки видно в отчётах.</li>
+          </ul></div>
+        <div class="card"><div class="ico">📊</div><h3>Отчёты</h3>
+          <ul>
+            <li>завершённые по дням (график);</li>
+            <li>доли по статусам, типам и меткам;</li>
+            <li>«Затрачено / Оценка / Отклонение»;</li>
+            <li>топ-10 затяжных и «застрявшие»;</li>
+            <li>экспорт отчёта в Markdown.</li>
+          </ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9 -->
+  <section class="slide" data-name="PWA и офлайн">
+    <div class="wrap">
+      <span class="kicker">Этап 4 · PWA</span>
+      <h2>Работает даже без сети</h2>
+      <div class="split">
+        <div>
+          <p class="lead">Service worker кэширует приложение — доска, список и задачи
+            <strong>просматриваются офлайн</strong>. Изменения, сделанные без сети,
+            копятся в очередь и уходят сами при подключении.</p>
+          <div class="grid g2" style="margin-top:6px">
+            <div class="card"><h3>Очередь изменений</h3>
+              <p>Операции <code>move</code>, <code>sprint</code>, <code>create</code>,
+                 <code>comment</code>; слияние по задаче, постоянные и временные ошибки,
+                 хранение в <code>localStorage</code>, повтор через Server Actions.</p></div>
+            <div class="card"><h3>Полоса состояния</h3>
+              <p>«Нет сети. Изменений сохранено: N» → «Синхронизирую изменения: N»
+                 и кнопка «Повторить». Офлайн-действия подтверждаются тостом.</p></div>
+            <div class="card"><h3>Установка как приложение</h3>
+              <p>Манифест, иконки 192/512 + maskable + apple-touch, offline-first
+                 для статики, network-first для манифеста.</p></div>
+            <div class="card"><h3>Иконки без зависимостей</h3>
+              <p>PNG рисует собственный генератор: поле расстояний со сглаживанием
+                 поверх <code>node:zlib</code> — воспроизводимо и без <code>sharp</code>.</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">⚙ Также в этапе 4: горячие клавиши (IDE-стиль <span class="tk">g d</span>,
+        <span class="tk">j/k</span>, <span class="tk">1–5</span>), палитра команд
+        <span class="tk">Ctrl+K</span>, live-Markdown, мобильная адаптация.</div>
+    </div>
+  </section>
+
+  <!-- 10 -->
+  <section class="slide" data-name="Инженерия качества">
+    <div class="wrap">
+      <span class="kicker">Качество</span>
+      <h2>Приёмка — одна команда</h2>
+      <div class="term" style="margin-top:4px"><span class="prompt">$</span> <span class="c">npm run verify</span>
+<span class="m">→</span> tsc --noEmit <span class="g">✓</span>   eslint <span class="g">✓</span>   vitest --coverage <span class="g">✓</span> <span class="m">(порог 80 % по src/lib)</span></div>
+      <div class="metrics" style="margin-top:22px">
+        <div class="metric"><b>317</b><span>тестов: логика, сервисы, React-интерактив</span></div>
+        <div class="metric"><b>96,8&nbsp;%</b><span>покрытия чистой логики <code>src/lib</code></span></div>
+        <div class="metric"><b>80&nbsp;%</b><span>порог, защищающий от регрессий</span></div>
+        <div class="metric"><b>CI</b><span>GitHub Actions: verify + build на каждый push</span></div>
+      </div>
+      <div class="grid g3" style="margin-top:16px">
+        <div class="card"><h3>REST API v1</h3>
+          <p>Открытые эндпоинты с Zod-схемами; <code>docs/API.md</code> (OpenAPI)
+             перегенерируется из тех же схем — документация не разъезжается с кодом.</p></div>
+        <div class="card"><h3>Анти-регрессионные тесты</h3>
+          <p>Отдельно покрыты горячие случаи: round-trip импорта, разбор query-фильтров,
+             офлайн-очередь, циклы блокировок.</p></div>
+        <div class="card"><h3>Эксплуатация</h3>
+          <p>Миграции Prisma, бэкап SQLite командой, seed с демо-данными,
+             деплой описан в <code>docs/DEPLOY.md</code>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 -->
+  <section class="slide" data-name="Сложные задачи">
+    <div class="wrap">
+      <span class="kicker">Что было непросто</span>
+      <h2>Инженерные задачи проекта</h2>
+      <div class="grid g2">
+        <div class="card"><div class="num">01</div><h3>Анти-цикл блокировок</h3>
+          <p>Граф зависимостей в <code>src/lib/links</code>: попытка создать связь,
+             закрывающую цикл, отклоняется <strong>до</strong> записи в базу (422) —
+             рекурсивный обход вместо ручной проверки.</p></div>
+        <div class="card"><div class="num">02</div><h3>Дробная сортировка доски</h3>
+          <p>Поле <code>position</code> со шагом 1000 и нормализацией: перетаскивание
+             между колонками не переписывает всю доску, конфликты решаются одной
+             транзакцией.</p></div>
+        <div class="card"><div class="num">03</div><h3>Офлайн-очередь без потерь</h3>
+          <p>Слияние повторов по задаче, разделение на постоянные/временные ошибки,
+             снятие операций по id <strong>во время</strong> отправки — изменения,
+             добавленные в момент синхронизации, не теряются.</p></div>
+        <div class="card"><div class="num">04</div><h3>Импорт/экспорт без потерь</h3>
+          <p>Round-trip JSON и Markdown сохраняют чек-листы, метки, оценки и даты;
+             CSV — по спецификации с UTF-8 BOM; импорт до 500 задач атомарно
+             с dry-run предпросмотром.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 -->
+  <section class="slide" data-name="Этапы">
+    <div class="wrap">
+      <span class="kicker">Процесс</span>
+      <h2>Пять этапов ТЗ закрыто</h2>
+      <div class="tl">
+        <div class="step done"><div class="st">ЭТАП 0–1 · СДАН</div><h3>MVP</h3>
+          <p>Проекты, задачи, доска, метки, фильтры, быстрое добавление,
+             аутентификация.</p></div>
+        <div class="step done"><div class="st">ЭТАП 2 · СДАН</div><h3>Коммуникация и выгрузка</h3>
+          <p>Комментарии, связи-блокировки, активность, импорт/экспорт
+             JSON · MD · CSV.</p></div>
+        <div class="step done"><div class="st">ЭТАП 3 · СДАН</div><h3>«Ритм»</h3>
+          <p>Спринты, тайм-трекинг, отчёты, шаблоны задач и повторяющиеся
+             правила.</p></div>
+        <div class="step done"><div class="st">ЭТАП 4 · ЗАКРЫТ</div><h3>Удобство и PWA</h3>
+          <p>Офлайн-очередь, service worker, PNG-иконки, горячие клавиши,
+             палитра команд.</p></div>
+        <div class="step todo"><div class="st">ДАЛЬШЕ</div><h3>Задел</h3>
+          <p>FTS5-поиск, идемпотентность мутаций, burn-down/CFD,
+             расширение очереди.</p></div>
+      </div>
+      <div class="chips" style="margin-top:22px">
+        <span class="chip"><b>v1.0.0-stage1</b></span>
+        <span class="chip"><b>v1.0.0-stage2</b></span>
+        <span class="chip"><b>v1.0.0-stage3</b></span>
+        <span class="chip">этап 4 — в основной ветке</span>
+        <span class="chip">ТЗ · SPEC 7.1–7.4</span>
+      </div>
+      <p class="note">Каждый этап закрывался приёмкой <span class="tk">npm run verify</span> + сборкой
+        и фиксировался в README, KNOWN_ISSUES и SPEC.</p>
+    </div>
+  </section>
+
+  <!-- 13 -->
+  <section class="slide" data-name="Как запустить">
+    <div class="wrap">
+      <span class="kicker">Воспроизводимость</span>
+      <h2>Поднимается за минуту</h2>
+      <div class="split">
+        <div class="term"><span class="prompt">$</span> git clone &lt;repo&gt; &amp;&amp; cd TaskTreker
+<span class="prompt">$</span> npm install
+<span class="prompt">$</span> npm run db:migrate   <span class="m"># база + миграции</span>
+<span class="prompt">$</span> npm run db:seed      <span class="m"># демо: 2 проекта, 13 задач,</span>
+                       <span class="m"># метки, спринты, таймер, шаблоны</span>
+<span class="prompt">$</span> npm run dev         <span class="m"># http://localhost:3000</span>
+
+<span class="m">вход:</span> <span class="g">me@local.dev</span> / <span class="g">demo-tasktreker</span></div>
+        <div class="grid" style="gap:14px">
+          <div class="card"><h3>Команды проекта</h3>
+            <p><code>verify</code> — приёмка · <code>build</code> — production-сборка ·
+               <code>db:backup</code> — бэкап · <code>docs:api</code> — OpenAPI ·
+               <code>icons:gen</code> — PNG-иконки.</p></div>
+          <div class="card"><h3>Структура репозитория</h3>
+            <p><code>src/app</code> — страницы, actions, API · <code>src/components</code> — UI ·
+               <code>src/lib</code> — чистая логика · <code>src/server/services</code> — данные ·
+               <code>prisma</code>, <code>tests</code>, <code>docs</code>, <code>.github</code>.</p></div>
+          <div class="card"><h3>Документация</h3>
+            <p><code>README</code> — быстрый старт · <code>docs/USER_GUIDE.md</code> —
+               инструкция пользователя · <code>docs/SPEC.md</code> — ТЗ ·
+               <code>docs/KNOWN_ISSUES.md</code> — ограничения.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14 -->
+  <section class="slide center-slide" data-name="Итог">
+    <div class="center">
+      <span class="kicker">Итог</span>
+      <h1 style="font-size:clamp(2rem,5vw,3.6rem)">Что получилось</h1>
+      <p class="lead">Самодостаточный веб-трекер, который превращает задачу в готовый
+        промпт для ИИ-агента — с доской, спринтами, таймами, отчётами, офлайн-режимом
+        и пайплайном качества от типов до покрытия.</p>
+      <div class="metrics">
+        <div class="metric"><b>5/5</b><span>этапов ТЗ</span></div>
+        <div class="metric"><b>317</b><span>тестов зелёные</span></div>
+        <div class="metric"><b>96,8&nbsp;%</b><span>покрытия логики</span></div>
+        <div class="metric"><b>v1</b><span>готов к деплою</span></div>
+      </div>
+      <p style="margin-top:34px;font-size:14px">Навигация: <kbd>←</kbd> <kbd>→</kbd> или
+        <kbd>Пробел</kbd> · <kbd>f</kbd> — во весь экран · ссылки и цифры — из кода и
+        <code>docs/</code> этого репозитория.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="hud">
+  <span class="hide-hint"><kbd>←</kbd> <kbd>→</kbd> навигация · <kbd>f</kbd> fullscreen</span>
+  <span class="grow" id="slideName"></span>
+  <span class="nav">
+    <button id="prev" aria-label="Предыдущий слайд">‹ назад</button>
+    <span class="count" id="counter">1 / 14</span>
+    <button id="next" aria-label="Следующий слайд">вперёд ›</button>
+  </span>
+</footer>
+
+<script>
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var bar = document.getElementById('bar');
+  var counter = document.getElementById('counter');
+  var nameEl = document.getElementById('slideName');
+  var i = 0;
+
+  function go(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) { s.classList.toggle('is-active', k === i); });
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    nameEl.textContent = slides[i].getAttribute('data-name') || '';
+    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+    slides[i].scrollTop = 0;
+  }
+
+  var start = parseInt((location.hash || '').replace('#', ''), 10);
+  go(isNaN(start) ? 0 : start - 1);
+
+  document.getElementById('next').addEventListener('click', function () { go(i + 1); });
+  document.getElementById('prev').addEventListener('click', function () { go(i - 1); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); go(i + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); go(i - 1); }
+    else if (k === 'Home') { e.preventDefault(); go(0); }
+    else if (k === 'End') { e.preventDefault(); go(slides.length - 1); }
+    else if (k === 'f' || k === 'а') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    }
+  });
+
+  var x0 = null;
+  document.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 48) go(dx < 0 ? i + 1 : i - 1);
+    x0 = null;
+  }, { passive: true });
+</script>
+</body>
+</html>
