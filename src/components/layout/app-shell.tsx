@@ -28,6 +28,7 @@ import { QuickAddModal } from "@/components/issue/quick-add-modal";
 import { SearchDialog } from "@/components/search/search-dialog";
 import { CommandPalette } from "@/components/search/command-palette";
 import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
+import { OfflineIndicator } from "@/components/offline/offline-indicator";
 import { actionLogout } from "@/app/actions/auth";
 
 export type ShellProject = {
@@ -76,6 +77,13 @@ export function AppShell({
     if (!defaultProjectId) return null;
     return projects.find((p) => p.id === defaultProjectId) ?? null;
   }, [projects, defaultProjectId]);
+
+  // Метка — это фильтр доски/списка (SPEC 7.1.6), а не отдельный раздел, поэтому
+  // клик ведёт на доску: активного проекта, иначе проекта по умолчанию.
+  const labelProjectKey = React.useMemo(
+    () => activeProjectKey ?? defaultProject?.key ?? projects[0]?.key ?? null,
+    [activeProjectKey, defaultProject, projects],
+  );
 
   const hotkeys = React.useMemo(
     () => ({
@@ -188,22 +196,38 @@ export function AppShell({
                 Метки
               </div>
               <ul className="flex flex-wrap gap-1 px-2">
-                {labels.slice(0, 14).map((label) => (
-                  <li key={label.id}>
-                    <Link
-                      href={`/search?label=${encodeURIComponent(label.name)}`}
-                      className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] hover:bg-surface-2"
-                      style={{ color: label.color }}
-                    >
+                {labels.slice(0, 14).map((label) => {
+                  const className =
+                    "flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] hover:bg-surface-2";
+                  const chip = (
+                    <>
                       <span
                         className="h-1.5 w-1.5 rounded-full"
                         style={{ backgroundColor: label.color }}
                         aria-hidden
                       />
                       {label.name}
-                    </Link>
-                  </li>
-                ))}
+                    </>
+                  );
+                  return (
+                    <li key={label.id}>
+                      {labelProjectKey ? (
+                        <Link
+                          href={`/projects/${labelProjectKey}?label=${encodeURIComponent(label.name)}`}
+                          className={className}
+                          style={{ color: label.color }}
+                          title={`Показать задачи с меткой «${label.name}»`}
+                        >
+                          {chip}
+                        </Link>
+                      ) : (
+                        <span className={className} style={{ color: label.color }}>
+                          {chip}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : null}
@@ -309,6 +333,8 @@ export function AppShell({
             </Button>
           </div>
         </header>
+
+        <OfflineIndicator />
 
         <main id="main" className="min-w-0 flex-1">
           {children}
