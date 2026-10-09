@@ -481,6 +481,14 @@ export function buildIssueWhere(filter: IssueFilter): Prisma.IssueWhereInput {
     }
   }
 
+  if (filter.sprint) {
+    if (filter.sprint === "empty") {
+      where.sprintId = null;
+    } else {
+      where.sprintId = filter.sprint;
+    }
+  }
+
   if (and.length > 0) where.AND = and;
   return where;
 }

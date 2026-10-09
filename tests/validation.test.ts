@@ -152,6 +152,7 @@ describe("issueFilterSchema (SPEC 7.1.7)", () => {
       labelMode: "any",
       search: "",
       due: "",
+      sprint: "",
       sort: "manual",
       limit: 50,
     });
@@ -179,6 +180,10 @@ describe("issueFilterSchema (SPEC 7.1.7)", () => {
   it("due и sort отбрасывают неизвестные значения, search подрезается", () => {
     expect(issueFilterSchema.parse({ due: "today" }).due).toBe("today");
     expect(issueFilterSchema.parse({ due: "yesterday" }).due).toBe("");
+    expect(issueFilterSchema.parse({ sprint: "empty" }).sprint).toBe("empty");
+    expect(issueFilterSchema.parse({ sprint: "clxyz0001" }).sprint).toBe("clxyz0001");
+    expect(issueFilterSchema.parse({ sprint: 123 }).sprint).toBe("");
+    expect(issueFilterSchema.parse({ sprint: "  clxyz0001  " }).sprint).toBe("clxyz0001");
     expect(issueFilterSchema.parse({ sort: "priority" }).sort).toBe("priority");
     expect(issueFilterSchema.parse({ sort: "nope" }).sort).toBe("manual");
     expect(issueFilterSchema.parse({ search: "  юнит-тесты  " }).search).toBe("юнит-тесты");

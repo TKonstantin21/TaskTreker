@@ -66,11 +66,17 @@ export default async function ProjectBoardPage({
       labelMode: filters.labelMode,
       search: filters.search || undefined,
       due: filters.due || undefined,
+      sprint: filters.sprint || undefined,
       sort,
       limit: 200,
     }),
     listSprints(project.id),
   ]);
+
+  // Режим спринта (SPEC 7.3.1): показан конкретный спринт — колонка «Отложено»
+  // (бэклог спринта) прячется по умолчанию. Фильтр «Спринт: пустые» режимом
+  // не считаем: там нет спринта, чей бэклог мы прячем.
+  const sprintMode = filters.sprint !== "" && filters.sprint !== "empty";
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
@@ -94,6 +100,7 @@ export default async function ProjectBoardPage({
           initialIssues={issues}
           wipLimit={project.wipLimit}
           compact={settings.compactCards}
+          sprintMode={sprintMode}
           spawnNotice={
             spawn.created.length > 0 || spawn.autoCompleted.length > 0 ? spawn : null
           }

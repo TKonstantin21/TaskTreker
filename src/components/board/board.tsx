@@ -15,7 +15,7 @@ import {
 } from "@dnd-kit/core";
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { Info, MoveHorizontal } from "lucide-react";
+import { Info, MoveHorizontal, ChevronRight } from "lucide-react";
 import { BOARD_STATUSES, STATUS_META, type IssueStatusCode } from "@/lib/constants";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/primitives";
@@ -24,9 +24,11 @@ import { IssueCard } from "@/components/board/issue-card";
 import { IssuePreview } from "@/components/board/issue-preview";
 import { ConfirmDoneDialog } from "@/components/time/time-controls";
 import { useHotkeys } from "@/lib/keyboard";
+import { useOfflineQueue } from "@/components/offline/offline-provider";
 import { actionMoveIssue, actionMoveIssueToNeighbours } from "@/app/actions";
 import { actionSetIssueSprint } from "@/app/actions/stage3";
 import { compareByPosition } from "@/lib/position";
+import { cn } from "@/lib/utils";
 import type { IssueDto } from "@/server/services/issues";
 
 /** Результат ленивого спавна повторяющихся задач при открытии доски. */
@@ -100,6 +102,7 @@ export function Board({
   emptyState,
   sprintPanel,
   spawnNotice,
+  sprintMode = false,
 }: {
   initialIssues: IssueDto[];
   wipLimit?: number | null;
@@ -109,12 +112,19 @@ export function Board({
   sprintPanel?: React.ReactNode;
   /** Результат ленивого спавна повторов — показывается тостом один раз. */
   spawnNotice?: SpawnNotice | null;
+  /**
+   * Режим спринта (доска отфильтрована по спринту): колонка «Отложено»
+   * (бэклог спринта) скрыта по умолчанию и включается кнопкой (SPEC 7.3.1).
+   */
+  sprintMode?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
+  const { online, enqueueMove, enqueueSprint } = useOfflineQueue();
   const [issues, setIssues] = React.useState(initialIssues);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<IssueDto | null>(null);
+  const [showBacklog, setShowBacklog] = React.useState(false);
 
   React.useEffect(() => {
     setIssues(initialIssues);
@@ -158,6 +168,16 @@ export function Board({
   }, [issues]);
 
   const activeIssue = activeId ? (issues.find((issue) => issue.id === activeId) ?? null) : null;
+
+  // В режиме спринта колонка «Отложено» (бэклог спринта) скрыта по умолчанию.
+  const visibleStatuses = React.useMemo(
+    () =>
+      sprintMode && !showBacklog
+        ? BOARD_STATUSES.filter((status) => status !== "BACKLOG")
+        : BOARD_STATUSES,
+    [sprintMode, showBacklog],
+  );
+  const backlogCount = byStatus.get("BACKLOG")?.length ?? 0;
 
   const onDragStart = (event: DragStartEvent) => {
     setActiveId(String(event.active.id));
@@ -207,6 +227,16 @@ export function Board({
           : prev,
       );
 
+      if (!online) {
+        enqueueSprint({ issueKey: moving.key, sprintId });
+        toast.push({
+          tone: "info",
+          title: "Сохранено офлайн",
+          description: `${moving.key} → «${sprintName}» отправится при подключении`,
+        });
+        return;
+      }
+
       const result = await actionSetIssueSprint(moving.key, sprintId);
       if (!result.ok) {
         setIssues(snapshot);
@@ -239,6 +269,21 @@ export function Board({
     setIssues((prev) => prev.map((issue) => (issue.id === movingId ? { ...issue, status: drop.status } : issue)));
     setPreview((prev) => (prev && prev.id === movingId ? { ...prev, status: drop.status } : prev));
 
+    if (!online) {
+      enqueueMove({
+        issueKey: moving.key,
+        status: drop.status,
+        beforeId: drop.beforeId,
+        afterId: drop.afterId,
+      });
+      toast.push({
+        tone: "info",
+        title: "Сохранено офлайн",
+        description: `${moving.key}: ${STATUS_META[drop.status].title} — отправится при подключении`,
+      });
+      return;
+    }
+
     const result = await actionMoveIssueToNeighbours(moving.key, drop.status, drop.beforeId, drop.afterId);
 
     if (!result.ok) {
@@ -267,6 +312,16 @@ export function Board({
     const snapshot = issues;
     setIssues((prev) => prev.map((item) => (item.id === issue.id ? { ...item, status } : item)));
     setPreview((prev) => (prev && prev.id === issue.id ? { ...prev, status } : prev));
+
+    if (!online) {
+      enqueueMove({ issueKey: issue.key, status, beforeId: null, afterId: null });
+      toast.push({
+        tone: "info",
+        title: "Сохранено офлайн",
+        description: `${issue.key}: ${STATUS_META[status].title} — отправится при подключении`,
+      });
+      return;
+    }
 
     const result = await actionMoveIssue(issue.key, status, issue.position + 1);
     if (!result.ok) {
@@ -307,14 +362,16 @@ export function Board({
       <>
         {/* Мобильная версия: колонки сворачиваются в список (SPEC, этап 4). */}
         <div className="scrollbar-slim flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 lg:hidden">
-          {BOARD_STATUSES.map((status) => {
+          {sprintMode ? <BacklogToggle show={showBacklog} count={backlogCount} onToggle={() => setShowBacklog((v) => !v)} /> : null}
+          {visibleStatuses.map((status) => {
             const list = byStatus.get(status) ?? [];
             const meta = STATUS_META[status];
+            const columnTitle = status === "BACKLOG" && sprintMode ? "Отложено" : meta.short;
             return (
-              <section key={status} aria-label={`Список «${meta.title}», задач: ${list.length}`}>
+              <section key={status} aria-label={`Список «${status === "BACKLOG" && sprintMode ? "Отложено" : meta.title}», задач: ${list.length}`}>
                 <header className="mb-2 flex items-center gap-2">
                   <span className={meta.dot ? `h-2 w-2 rounded-full ${meta.dot}` : ""} aria-hidden />
-                  <h2 className="text-xs font-semibold uppercase tracking-wide">{meta.short}</h2>
+                  <h2 className="text-xs font-semibold uppercase tracking-wide">{columnTitle}</h2>
                   <span className="rounded bg-surface px-1.5 text-[11px] text-muted-foreground">
                     {list.length}
                   </span>
@@ -340,12 +397,27 @@ export function Board({
 
         {/* Колонки на больших экранах; подсказка — пока есть что прокручивать. */}
         <div className="hidden min-h-0 min-w-0 flex-1 flex-col lg:flex">
-          <p className="flex items-center gap-1.5 border-b border-border bg-surface-2/60 px-4 py-1.5 text-[11px] text-muted-foreground xl:hidden">
-            <MoveHorizontal size={12} aria-hidden />
-            Доска прокручивается вбок; панель спринта — справа.
-          </p>
+          {sprintMode ? (
+            <div className="flex items-center gap-3 border-b border-border bg-surface-2/60 px-4 py-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground xl:hidden">
+                <MoveHorizontal size={12} aria-hidden />
+                Доска прокручивается вбок; панель спринта — справа.
+              </p>
+              <BacklogToggle
+                show={showBacklog}
+                count={backlogCount}
+                onToggle={() => setShowBacklog((v) => !v)}
+                className="ml-auto"
+              />
+            </div>
+          ) : (
+            <p className="flex items-center gap-1.5 border-b border-border bg-surface-2/60 px-4 py-1.5 text-[11px] text-muted-foreground xl:hidden">
+              <MoveHorizontal size={12} aria-hidden />
+              Доска прокручивается вбок; панель спринта — справа.
+            </p>
+          )}
           <div className="board-scroll flex h-full min-w-0 flex-1 gap-3 p-4">
-            {BOARD_STATUSES.map((status) => (
+            {visibleStatuses.map((status) => (
               <BoardColumn
                 key={status}
                 status={status}
@@ -353,6 +425,7 @@ export function Board({
                 wipLimit={wipLimit}
                 compact={compact}
                 onOpenIssue={setPreview}
+                label={status === "BACKLOG" && sprintMode ? "Отложено" : undefined}
               />
             ))}
           </div>
@@ -410,5 +483,41 @@ export function Board({
         }
       />
     </>
+  );
+}
+
+/**
+ * Переключатель колонки «Отложено» (бэклог спринта), скрытой по умолчанию
+ * (SPEC 7.3.1). Работает и на мобильной версии, и на десктопе.
+ */
+function BacklogToggle({
+  show,
+  count,
+  onToggle,
+  className,
+}: {
+  show: boolean;
+  count: number;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={show}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground",
+        className,
+      )}
+    >
+      <ChevronRight
+        size={12}
+        className={cn("transition-transform", show && "rotate-90")}
+        aria-hidden
+      />
+      Отложено
+      <span className="rounded bg-surface-2 px-1 text-[11px]">{count}</span>
+    </button>
   );
 }

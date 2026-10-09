@@ -16,6 +16,8 @@ export type BoardFilters = {
   labelMode: "any" | "all";
   search: string;
   due: "" | "overdue" | "today" | "week" | "none";
+  /** `empty` — задачи без спринта («Спринт: пустые»), id спринта — только задачи в нём */
+  sprint: "" | "empty" | string;
 };
 
 export const EMPTY_FILTERS: BoardFilters = {
@@ -26,6 +28,7 @@ export const EMPTY_FILTERS: BoardFilters = {
   labelMode: "any",
   search: "",
   due: "",
+  sprint: "",
 };
 
 export const SORT_OPTIONS = [
@@ -59,6 +62,7 @@ export function filtersToParams(filters: BoardFilters): Record<string, string> {
   if (filters.labelMode === "all") params.labelMode = "all";
   if (filters.search.trim()) params.search = filters.search.trim();
   if (filters.due) params.due = filters.due;
+  if (filters.sprint) params.sprint = filters.sprint;
   return params;
 }
 
@@ -70,6 +74,8 @@ function splitList(raw: string | null): string[] {
 }
 
 export function filtersFromParams(params: URLSearchParams): BoardFilters {
+  const sprintRaw = params.get("sprint") ?? "";
+  const sprint = sprintRaw.trim();
   return {
     statuses: splitList(params.get("status")).filter((item): item is IssueStatusCode =>
       (ISSUE_STATUSES as readonly string[]).includes(item),
@@ -85,6 +91,7 @@ export function filtersFromParams(params: URLSearchParams): BoardFilters {
     search: params.get("search") ?? "",
     due:
       (["overdue", "today", "week", "none"] as const).find((item) => item === params.get("due")) ?? "",
+    sprint: sprint === "empty" ? "empty" : sprint || "",
   };
 }
 
@@ -99,7 +106,7 @@ export function parseFilters(raw: SearchParamsRecord): BoardFilters {
   };
 
   const params = new URLSearchParams();
-  for (const key of ["status", "priority", "type", "label", "labelMode", "search", "due"]) {
+  for (const key of ["status", "priority", "type", "label", "labelMode", "search", "due", "sprint"]) {
     const value = first(key);
     if (value !== null) params.set(key, value);
   }
@@ -114,6 +121,7 @@ export function countActiveFilters(filters: BoardFilters): number {
     filters.types.length +
     filters.labels.length +
     (filters.due ? 1 : 0) +
+    (filters.sprint ? 1 : 0) +
     (filters.search.trim() ? 1 : 0)
   );
 }

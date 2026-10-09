@@ -4,6 +4,7 @@ import { AlertTriangle, ListChecks } from "lucide-react";
 import { listProjects } from "@/server/services/projects";
 import { listIssues } from "@/server/services/issues";
 import { listLabels, listSavedViews } from "@/server/services/labels";
+import { listSprints } from "@/server/services/sprints";
 import { getCurrentUser, getSettings } from "@/server/services/current-user";
 import { IssueList } from "@/components/issue/issue-list";
 import { FilterBarClient } from "@/components/filters/filter-bar-client";
@@ -45,18 +46,23 @@ export default async function ProjectListPage({
   const filters = parseFilters(raw);
   const sort = parseSort(raw.sort, parseSort(settings.boardSort, "createdAt"));
 
-  const { issues, total } = await listIssues({
-    projectId: project.id,
-    statuses: filters.statuses,
-    priorities: filters.priorities,
-    types: filters.types,
-    labels: filters.labels,
-    labelMode: filters.labelMode,
-    search: filters.search || undefined,
-    due: filters.due || undefined,
-    sort,
-    limit: 200,
-  });
+  const [{ issues, total }, sprints] = await Promise.all([
+    listIssues({
+      projectId: project.id,
+      statuses: filters.statuses,
+      priorities: filters.priorities,
+      types: filters.types,
+      labels: filters.labels,
+      labelMode: filters.labelMode,
+      search: filters.search || undefined,
+      due: filters.due || undefined,
+      sprint: filters.sprint || undefined,
+      sort,
+      limit: 200,
+    }),
+    // Спринты нужны списку для массового добавления (SPEC 7.3.1, способ №4).
+    listSprints(project.id),
+  ]);
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
@@ -124,7 +130,7 @@ export default async function ProjectListPage({
           />
         </div>
       ) : (
-        <IssueList initialIssues={issues} />
+        <IssueList initialIssues={issues} sprints={sprints} />
       )}
     </div>
   );

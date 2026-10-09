@@ -119,6 +119,25 @@ export async function actionSetIssueSprint(issueKey: string, sprintId: string | 
   }
 }
 
+export async function actionAddIssuesToSprint(
+  issueKeys: string[],
+  sprintId: string | null,
+): Promise<ActionResult<{ updated: number }>> {
+  try {
+    const result = await sprintsService.addIssuesToSprint(issueKeys, sprintId);
+    if (issueKeys.length > 0) {
+      const issue = await import("@/server/services/issues").then((m) => m.getIssueDtoByKey(issueKeys[0]));
+      invalidateBoard(issue.projectKey);
+      for (const key of issueKeys) revalidatePath(`/tasks/${key}`);
+    } else {
+      invalidateBoard();
+    }
+    return { ok: true, data: result };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ---------- Учёт времени (SPEC 7.3.2) ----------
 
 export async function actionStartTimer(issueKey: string): Promise<ActionResult<timeService.ActiveTimerDto>> {

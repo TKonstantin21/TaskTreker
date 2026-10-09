@@ -15,26 +15,30 @@ export function BoardColumn({
   wipLimit,
   compact,
   onOpenIssue,
+  label,
 }: {
   status: IssueStatusCode;
   issues: IssueDto[];
   wipLimit?: number | null;
   compact?: boolean;
   onOpenIssue: (issue: IssueDto) => void;
+  /** Переименование колонки: «Отложено» для бэклога в режиме спринта (SPEC 7.3.1). */
+  label?: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, data: { status } });
   const meta = STATUS_META[status];
+  const title = label ?? meta.title;
   const overLimit =
     wipLimit !== null && wipLimit !== undefined && issues.length > wipLimit;
 
   return (
     <section
       className="flex h-full w-[280px] shrink-0 flex-col rounded-xl border border-border bg-surface-2/60 lg:w-auto lg:min-w-[260px] lg:flex-1"
-      aria-label={`Колонка «${meta.title}», задач: ${issues.length}`}
+      aria-label={`Колонка «${title}», задач: ${issues.length}`}
     >
       <header className="flex items-center gap-2 px-3 py-2.5">
         <span className={cn("h-2 w-2 rounded-full", meta.dot)} aria-hidden />
-        <h2 className="text-xs font-semibold uppercase tracking-wide">{meta.short}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide">{label ?? meta.short}</h2>
         <span className="rounded bg-surface px-1.5 text-[11px] text-muted-foreground">
           {issues.length}
         </span>

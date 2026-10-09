@@ -411,7 +411,8 @@ export function LabelPicker({
   );
 }
 
-const SPRINT_STATE_TITLES: Record<SprintState, string> = {
+/** Названия состояний спринта — нужны и выбору спринта, и массовым операциям. */
+export const SPRINT_STATE_TITLES: Record<SprintState, string> = {
   planned: "план",
   active: "идёт",
   closed: "закрыт",

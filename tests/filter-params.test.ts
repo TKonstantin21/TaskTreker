@@ -20,6 +20,7 @@ const full: BoardFilters = {
   labelMode: "all",
   search: "  юнит-тесты  ",
   due: "today",
+  sprint: "",
 };
 
 describe("фильтры <-> query-параметры (SPEC 7.1.7)", () => {
@@ -59,6 +60,15 @@ describe("фильтры <-> query-параметры (SPEC 7.1.7)", () => {
     expect(parsed.due).toBe("");
     expect(parsed.labelMode).toBe("any");
     expect(parsed.search).toBe("");
+  });
+
+  it("спринт: «пустые» и конкретный спринт проходят через URL (SPEC 7.3.1)", () => {
+    expect(filtersToParams({ ...EMPTY_FILTERS, sprint: "empty" })).toEqual({ sprint: "empty" });
+    expect(filtersFromParams(new URLSearchParams("sprint=empty")).sprint).toBe("empty");
+    expect(filtersFromParams(new URLSearchParams("sprint=clxyz0001")).sprint).toBe("clxyz0001");
+    expect(filtersFromParams(new URLSearchParams("sprint=")).sprint).toBe("");
+    expect(countActiveFilters({ ...EMPTY_FILTERS, sprint: "empty" })).toBe(1);
+    expect(parseFilters({ sprint: "empty" }).sprint).toBe("empty");
   });
 
   it("round-trip: фильтры -> параметры -> фильтры", () => {

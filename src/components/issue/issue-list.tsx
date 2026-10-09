@@ -19,12 +19,22 @@ import {
 } from "@/lib/constants";
 import { Badge, EmptyState } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
-import { StatusSelect } from "@/components/issue/property-selects";
+import {
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { StatusSelect, SPRINT_STATE_TITLES } from "@/components/issue/property-selects";
 import { useToast } from "@/components/ui/toast";
 import { useHotkeys } from "@/lib/keyboard";
 import { actionBulkUpdateIssues, actionMoveIssue } from "@/app/actions";
+import { actionAddIssuesToSprint } from "@/app/actions/stage3";
 import { formatDate, formatMinutes, isOverdue, plural } from "@/lib/utils";
 import type { IssueDto } from "@/server/services/issues";
+import type { SprintDto } from "@/server/services/sprints";
 
 const ROW_HEIGHT = 40;
 const OVERSCAN = 8;
@@ -33,12 +43,20 @@ const OVERSCAN = 8;
  * Таблица задач с виртуализацией: рендерим только видимые строки, поэтому
  * проект на тысячи задач не превращается в лаг (SPEC 7.1.8).
  */
-export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
+export function IssueList({
+  initialIssues,
+  sprints = [],
+}: {
+  initialIssues: IssueDto[];
+  /** Спринты проекта — цель массового добавления (SPEC 7.3.1). */
+  sprints?: SprintDto[];
+}) {
   const router = useRouter();
   const toast = useToast();
   const [issues, setIssues] = React.useState(initialIssues);
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
   const [focusIndex, setFocusIndex] = React.useState<number | null>(null);
+  const [sprintMenuOpen, setSprintMenuOpen] = React.useState(false);
   const [scrollTop, setScrollTop] = React.useState(0);
   const [viewportHeight, setViewportHeight] = React.useState(600);
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -104,6 +122,19 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
     router.refresh();
   };
 
+  /** Массовое добавление выделенных задач в спринт (SPEC 7.3.1, способ №4). */
+  const addToSprint = async (sprintId: string | null, title: string) => {
+    const result = await actionAddIssuesToSprint([...selected], sprintId);
+    if (!result.ok) {
+      toast.push({ tone: "error", title: "Не удалось изменить спринт", description: result.error });
+      return;
+    }
+    setSelected(new Set());
+    setSprintMenuOpen(false);
+    toast.push({ tone: "success", title, description: `Обновлено задач: ${result.data.updated}` });
+    router.refresh();
+  };
+
   const statusChange = async (issue: IssueDto, status: IssueStatusCode) => {
     const result = await actionMoveIssue(issue.key, status, (issue.position ?? 1000) / 2 + 1);
     if (!result.ok) {
@@ -153,6 +184,36 @@ export function IssueList({ initialIssues }: { initialIssues: IssueDto[] }) {
           >
             Сделать срочными
           </Button>
+          {sprints.length > 0 ? (
+            <Popover open={sprintMenuOpen} onOpenChange={setSprintMenuOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  В спринт
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="max-h-72 w-64 overflow-y-auto scrollbar-slim">
+                <MenuLabel>Добавить выбранные в спринт</MenuLabel>
+                {sprints.map((sprint) => (
+                  <MenuItem
+                    key={sprint.id}
+                    disabled={sprint.state === "closed"}
+                    title={sprint.state === "closed" ? "Спринт закрыт" : undefined}
+                    className="disabled:text-muted-foreground disabled:opacity-60"
+                    onClick={() => void addToSprint(sprint.id, `В спринт «${sprint.name}»`)}
+                  >
+                    <span className="flex-1 truncate">{sprint.name}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {SPRINT_STATE_TITLES[sprint.state]}
+                    </span>
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem onClick={() => void addToSprint(null, "Убрано из спринта")}>
+                  Убрать из спринта
+                </MenuItem>
+              </PopoverContent>
+            </Popover>
+          ) : null}
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
             Снять выделение
           </Button>

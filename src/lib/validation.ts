@@ -170,6 +170,14 @@ export const issueFilterSchema = z.object({
     (raw) => ((DUE_VALUES as readonly string[]).includes(raw as string) ? raw : ""),
     z.enum(["", ...DUE_VALUES]),
   ),
+  /** `empty` или id спринта (SPEC 7.3.1: фильтр «Спринт: пустые») */
+  sprint: z.preprocess((raw) => {
+    if (typeof raw !== "string") return "";
+    const v = raw.trim();
+    if (!v || v === "empty") return v === "empty" ? "empty" : "";
+    // валидируем как cuid/уникальный id; достаточно непустой строки
+    return v;
+  }, z.union([z.literal(""), z.literal("empty"), z.string().min(1)])),
   sort: z.preprocess(
     (raw) => ((SORT_VALUES as readonly string[]).includes(raw as string) ? raw : "manual"),
     z.enum(SORT_VALUES),

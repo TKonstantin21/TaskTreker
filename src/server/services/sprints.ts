@@ -303,3 +303,37 @@ export async function setIssueSprint(issueKey: string, sprintId: string | null):
 
   await prisma.issue.update({ where: { id: issue.id }, data: { sprintId } });
 }
+
+export async function addIssuesToSprint(
+  issueKeys: string[],
+  sprintId: string | null,
+): Promise<{ updated: number }> {
+  if (issueKeys.length === 0) return { updated: 0 };
+  let targetSprint = null;
+  if (sprintId) {
+    targetSprint = await prisma.sprint.findUnique({ where: { id: sprintId } });
+    if (!targetSprint) throw AppError.notFound("Спринт");
+    if (targetSprint.closedAt) throw AppError.conflict("Спринт закрыт — задачи в него не добавляются");
+  }
+
+  const keys = issueKeys.map((k) => k.trim().toUpperCase());
+  const issues = await prisma.issue.findMany({
+    where: { key: { in: keys } },
+    include: { sprint: { select: { closedAt: true } } },
+  });
+  if (issues.length === 0) return { updated: 0 };
+
+  if (targetSprint) {
+    const projectId = targetSprint.projectId;
+    const foreign = issues.find((issue) => issue.projectId !== projectId);
+    if (foreign) throw AppError.validation("Спринт принадлежит другому проекту");
+  }
+
+  let updated = 0;
+  for (const issue of issues) {
+    if (issue.sprint?.closedAt) continue;
+    await prisma.issue.update({ where: { id: issue.id }, data: { sprintId: sprintId ?? null } });
+    updated += 1;
+  }
+  return { updated };
+}

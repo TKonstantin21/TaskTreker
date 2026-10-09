@@ -173,6 +173,29 @@ export function FilterBar({
         <PopoverTrigger asChild>
           <button
             type="button"
+            title="Фильтр по спринту (SPEC 7.3.1)"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-sm hover:bg-surface-2"
+          >
+            <Filter size={13} className="text-muted-foreground" aria-hidden />
+            Спринт
+            {filters.sprint ? <span className="text-accent">•</span> : null}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="min-w-56">
+          <MenuLabel>Спринт</MenuLabel>
+          <MenuItem active={!filters.sprint} onClick={() => patch({ sprint: "" })}>
+            Любой
+          </MenuItem>
+          <MenuItem active={filters.sprint === "empty"} onClick={() => patch({ sprint: "empty" })}>
+            Спринт: пустые
+          </MenuItem>
+        </PopoverContent>
+      </Popover>
+
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
             title="Фильтр по дедлайну"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-sm hover:bg-surface-2"
           >
