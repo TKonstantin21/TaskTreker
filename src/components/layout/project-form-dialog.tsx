@@ -68,14 +68,25 @@ export function ProjectFormDialog({
   );
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [pending, setPending] = React.useState(false);
+  // Пользователь сам правил ключ — авто-подстановка из названия больше не трогает его.
+  const [keyTouched, setKeyTouched] = React.useState(() => Boolean(project));
   const nameRef = React.useRef<HTMLInputElement>(null);
 
   const patch = (partial: Partial<ProjectDraft>) => setDraft((prev) => ({ ...prev, ...partial }));
 
   // Ключ подставляется из названия, пока пользователь не правил его руками.
   const onNameChange = (name: string) => {
-    const wasDerived = normalizeProjectKey(draft.name) === draft.key;
-    patch({ name, key: wasDerived || draft.key === "" ? normalizeProjectKey(name).slice(0, 8) : draft.key });
+    patch({ name, key: keyTouched ? draft.key : normalizeProjectKey(name).slice(0, 8) });
+  };
+
+  const onKeyChange = (raw: string) => {
+    const prev = draft.key;
+    // Авто-ключ занял все 8 символов: первая клавиша начинает собственный ключ.
+    const restart = !keyTouched && prev.length === 8 && raw.startsWith(prev) && raw !== prev;
+    const normalized = normalizeProjectKey(restart ? raw.slice(prev.length) : raw).slice(0, 8);
+    if (restart && normalized === "") return;
+    setKeyTouched(true);
+    patch({ key: normalized });
   };
 
   const submit = async () => {
@@ -117,6 +128,7 @@ export function ProjectFormDialog({
         setOpen(next);
         if (next) {
           setDraft(project ? toDraft(project) : emptyDraft());
+          setKeyTouched(Boolean(project));
           setErrors({});
           setTimeout(() => nameRef.current?.focus(), 30);
         }
@@ -164,16 +176,15 @@ export function ProjectFormDialog({
               label="Ключ"
               required
               error={errors.key}
-              hint="2–8 символов: латиница и цифры"
+              hint="2–8 символов: латиница и цифры, русские буквы транслитерируются"
               htmlFor="project-key"
             >
               <Input
                 id="project-key"
                 value={draft.key}
-                onChange={(event) => patch({ key: normalizeProjectKey(event.target.value).slice(0, 8) })}
+                onChange={(event) => onKeyChange(event.target.value)}
                 placeholder="ACM"
                 className="font-mono uppercase"
-                maxLength={8}
               />
             </Field>
           </div>

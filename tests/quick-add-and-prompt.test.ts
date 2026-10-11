@@ -86,6 +86,13 @@ describe("labels and project keys (SPEC 6.2)", () => {
     expect(normalizeProjectKey(" acm ")).toBe("ACM");
   });
 
+  it("транслитерирует кириллицу в ключе", () => {
+    expect(normalizeProjectKey("Тест")).toBe("TEST");
+    expect(normalizeProjectKey("Мой проект")).toBe("MOYPROEKT");
+    expect(normalizeProjectKey("Щука-2")).toBe("SCHUKA2");
+    expect(normalizeProjectKey("Объект")).toBe("OBEKT");
+  });
+
   it("отклоняет ключ с недопустимыми символами", () => {
     expect(isValidProjectKey("A")).toBe(false);
     expect(isValidProjectKey("TOOLONGKEY")).toBe(false);

@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Download, FileUp, RefreshCw } from "lucide-react";
+import { ClipboardPaste, Download, FileUp, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { STATUS_META, type IssueStatusCode } from "@/lib/constants";
 import { EXPORT_FORMATS, type ExportFormat, type ImportMode } from "@/lib/import-export";
 import type { ImportReport } from "@/server/services/import-export";
+import { PasteImportDialog } from "@/components/settings/paste-import-dialog";
 
 /**
  * Импорт и экспорт (SPEC 6.6, 7.2.5, 7.1.10): выгрузка проекта/задачи/всех
@@ -63,6 +64,7 @@ export function ImportExportSection({ projects }: { projects: ProjectOption[] })
   const [report, setReport] = React.useState<ImportReport | null>(null);
   const [phase, setPhase] = React.useState<"preview" | "done">("preview");
   const [pending, setPending] = React.useState(false);
+  const [pasteOpen, setPasteOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const downloadUrl = `/api/v1/export?format=${exportFormat}${exportProject ? `&project=${encodeURIComponent(exportProject)}` : ""}`;
@@ -117,6 +119,17 @@ export function ImportExportSection({ projects }: { projects: ProjectOption[] })
     setReport(null);
     setPhase("preview");
     if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const onPasteApply = (next: File) => {
+    setFile(next);
+    setReport(null);
+    setPhase("preview");
+    if (!importProject) {
+      toast.push({ tone: "error", title: "Сначала выберите проект" });
+      return;
+    }
+    void runPreview({ file: next, project: importProject, mode });
   };
 
   const submit = async () => {
@@ -248,6 +261,10 @@ export function ImportExportSection({ projects }: { projects: ProjectOption[] })
           <span className="text-xs text-muted-foreground">
             {file ? file.name : "Подойдут .md, .csv и .json — до 500 задач за раз"}
           </span>
+          <Button variant="outline" size="sm" onClick={() => setPasteOpen(true)}>
+            <ClipboardPaste size={14} aria-hidden />
+            Из буфера
+          </Button>
           {file && (
             <Button variant="ghost" size="sm" onClick={resetImport}>
               Сбросить
@@ -335,6 +352,8 @@ export function ImportExportSection({ projects }: { projects: ProjectOption[] })
           </div>
         )}
       </div>
+
+      <PasteImportDialog open={pasteOpen} onOpenChange={setPasteOpen} onApply={onPasteApply} />
     </section>
   );
 }

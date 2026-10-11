@@ -6,6 +6,7 @@ import { ISSUE_STATUSES, STATUS_META } from "@/lib/constants";
 import { Badge, EmptyState } from "@/components/ui/primitives";
 import { plural } from "@/lib/utils";
 import { ProjectFormDialog } from "@/components/layout/project-form-dialog";
+import { ProjectArchiveButton } from "@/components/layout/project-archive-button";
 
 export const dynamic = "force-dynamic";
 
@@ -130,15 +131,24 @@ export default async function DashboardPage({
                   <p className="mt-3 text-xs text-muted-foreground">Задач пока нет</p>
                 )}
 
-                {!project.archived ? (
-                  <Link
-                    href={`/projects/${project.key}`}
-                    className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
-                  >
-                    Открыть доску
-                    <ArrowRight size={14} aria-hidden />
-                  </Link>
-                ) : null}
+                <div className="mt-4 flex items-center justify-between gap-2">
+                  {!project.archived ? (
+                    <Link
+                      href={`/projects/${project.key}`}
+                      className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
+                    >
+                      Открыть доску
+                      <ArrowRight size={14} aria-hidden />
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Задачи доступны после возврата</span>
+                  )}
+                  <ProjectArchiveButton
+                    id={project.id}
+                    name={project.name}
+                    archived={project.archived}
+                  />
+                </div>
               </article>
             </li>
           );

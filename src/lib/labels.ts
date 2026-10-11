@@ -42,9 +42,24 @@ export function normalizeLabelList(raw: string[]): string[] {
   return result;
 }
 
-/** Нормализация ключа проекта: uppercase, только буквы и цифры, 2..8 символов. */
+/** Кириллица → латиница (транслит ключа): русские/украинские буквы дают A–Z. */
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z",
+  и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r",
+  с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh",
+  щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya",
+  є: "ye", і: "i", ї: "yi", ґ: "g",
+};
+
+function transliterate(raw: string): string {
+  let out = "";
+  for (const ch of raw) out += CYRILLIC_TO_LATIN[ch.toLowerCase()] ?? ch;
+  return out;
+}
+
+/** Нормализация ключа проекта: uppercase, только буквы и цифры, 2..8 символов. Кириллица транслитерируется. */
 export function normalizeProjectKey(raw: string): string {
-  return stripControlChars(raw.trim())
+  return stripControlChars(transliterate(raw.trim()))
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
 }
