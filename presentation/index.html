@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskTreker — Портфолио проекта</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3a;
+    --text: #e8e8f0;
+    --muted: #8888a0;
+    --accent: #6366f1;
+    --accent2: #818cf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --cyan: #22d3ee;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+
+  .slide {
+    min-height: 100vh;
+    padding: 60px 80px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    page-break-after: always;
+    overflow: hidden;
+  }
+
+  .slide::before {
+    content: '';
+    position: absolute;
+    top: -200px;
+    right: -200px;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(99,102,241,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* Title slide */
+  .title-slide {
+    align-items: center;
+    text-align: center;
+    background: linear-gradient(135deg, #0a0a0f 0%, #12122a 50%, #0a0a0f 100%);
+  }
+  .title-slide .badge {
+    display: inline-block;
+    padding: 6px 16px;
+    background: rgba(99,102,241,0.15);
+    border: 1px solid rgba(99,102,241,0.3);
+    border-radius: 20px;
+    font-size: 14px;
+    color: var(--accent2);
+    font-weight: 500;
+    margin-bottom: 30px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .title-slide h1 {
+    font-size: 72px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #e8e8f0 0%, #818cf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 20px;
+    letter-spacing: -2px;
+  }
+  .title-slide .subtitle {
+    font-size: 24px;
+    color: var(--muted);
+    font-weight: 300;
+    max-width: 600px;
+  }
+  .title-slide .meta {
+    margin-top: 50px;
+    display: flex;
+    gap: 40px;
+    justify-content: center;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .title-slide .meta span { display: flex; align-items: center; gap: 8px; }
+  .title-slide .meta .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+  /* Section slides */
+  .section-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent2);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 16px;
+  }
+  h2 {
+    font-size: 44px;
+    font-weight: 800;
+    margin-bottom: 16px;
+    letter-spacing: -1px;
+  }
+  .lead {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 700px;
+    margin-bottom: 40px;
+  }
+
+  /* Stats grid */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin: 30px 0;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    text-align: center;
+  }
+  .stat .num {
+    font-size: 42px;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent2), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .stat .label { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  /* Feature grid */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .feature {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .feature .icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    margin-bottom: 14px;
+  }
+  .feature h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .feature p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  /* Screenshot slides */
+  .shot-slide { padding: 40px 60px; }
+  .shot-slide .header { margin-bottom: 24px; }
+  .shot-slide img {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .shot-caption {
+    margin-top: 16px;
+    font-size: 14px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* Tech stack */
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .tech-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .tech-item .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .tech-item .name { font-weight: 600; font-size: 14px; }
+  .tech-item .desc { font-size: 12px; color: var(--muted); }
+
+  /* Stage table */
+  .stages { width: 100%; border-collapse: collapse; }
+  .stages th {
+    text-align: left;
+    padding: 14px 20px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .stages td {
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(42,42,58,0.5);
+    font-size: 14px;
+  }
+  .stages .status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .status-done { background: rgba(52,211,153,0.15); color: var(--green); }
+  .status-progress { background: rgba(99,102,241,0.15); color: var(--accent2); }
+  .status-todo { background: rgba(251,191,36,0.15); color: var(--amber); }
+  .status-backlog { background: rgba(136,136,160,0.15); color: var(--muted); }
+
+  /* Architecture */
+  .arch-flow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+  }
+  .arch-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 22px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .arch-box .sub { font-size: 11px; color: var(--muted); font-weight: 400; }
+  .arch-arrow { color: var(--accent2); font-size: 20px; }
+
+  /* Footer */
+  .footer {
+    margin-top: auto;
+    padding-top: 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  @media print {
+    .slide {
+      min-height: 0;
+      height: 210mm;
+      width: 297mm;
+      padding: 30px 45px;
+      overflow: hidden;
+      page-break-after: always;
+      page-break-inside: avoid;
+      break-after: page;
+      break-inside: avoid;
+    }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; }
+    .shot-slide img { max-height: 155mm; object-fit: contain; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SLIDE 1: Title -->
+<div class="slide title-slide">
+  <div class="badge">Full-Stack Pet-Project</div>
+  <h1>TaskTreker</h1>
+  <p class="subtitle">Трекер задач с Kanban-доской, генерацией промптов для ИИ-агентов, спринтами и учётом времени</p>
+  <div class="meta">
+    <span><span class="dot"></span> Next.js 15 · React 19 · TypeScript</span>
+    <span><span class="dot"></span> Prisma 6 · SQLite</span>
+    <span><span class="dot"></span> Tailwind CSS · shadcn/ui</span>
+    <span><span class="dot"></span> 348 тестов · CI/CD</span>
+  </div>
+</div>
+
+<!-- SLIDE 2: Key metrics -->
+<div class="slide">
+  <div class="section-label">Масштаб проекта</div>
+  <h2>Цифры, которые говорят сами за себя</h2>
+  <p class="lead">Полноценный SaaS-трекер задач с продакшн-готовой архитектурой, покрытый тестами и встроенный в CI/CD-конвейер.</p>
+  <div class="stats">
+    <div class="stat"><div class="num">26</div><div class="label">задач в roadmap</div></div>
+    <div class="stat"><div class="num">90</div><div class="label">подзадач (чек-листы)</div></div>
+    <div class="stat"><div class="num">348</div><div class="label">автотестов</div></div>
+    <div class="stat"><div class="num">5</div><div class="label">этапов разработки</div></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="num">4</div><div class="label">проекта в демо</div></div>
+    <div class="stat"><div class="num">12+</div><div class="label">меток (labels)</div></div>
+    <div class="stat"><div class="num">3</div><div class="label">формата экспорта</div></div>
+    <div class="stat"><div class="num">100%</div><div class="label">TypeScript strict</div></div>
+  </div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>2 / 10</span></div>
+</div>
+
+<!-- SLIDE 3: Tech stack -->
+<div class="slide">
+  <div class="section-label">Технологии</div>
+  <h2>Стек и архитектура</h2>
+  <p class="lead">Современный стек без лишней сложности: каждый инструмент выбран осознанно.</p>
+  <div class="tech-grid">
+    <div class="tech-item"><span class="dot" style="background:#61dafb"></span><div><div class="name">Next.js 15</div><div class="desc">App Router, RSC, middleware</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#3178c6"></span><div><div class="name">TypeScript 5</div><div class="desc">Strict mode, полные типы</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#2d3748"></span><div><div class="name">React 19</div><div class="desc">use(), Server Components</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#2ca58d"></span><div><div class="name">Prisma 6</div><div class="desc">ORM, миграции, SQLite</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#38bdf8"></span><div><div class="name">Tailwind CSS</div><div class="desc">Утилитарные стили, dark mode</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#a78bfa"></span><div><div class="name">shadcn/ui</div><div class="desc">Доступные UI-компоненты</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#f59e0b"></span><div><div class="name">dnd-kit</div><div class="desc">Drag & drop на доске</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#f87171"></span><div><div class="name">Vitest + Playwright</div><div class="desc">Unit + e2e тесты</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#8b5cf6"></span><div><div class="name">NextAuth</div><div class="desc">Credentials, argon2id</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#34d399"></span><div><div class="name">Zod</div><div class="desc">Валидация на границах</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#6366f1"></span><div><div class="name">GitHub Actions</div><div class="desc">CI: typecheck→lint→test→build</div></div></div>
+    <div class="tech-item"><span class="dot" style="background:#ec4899"></span><div><div class="name">Prettier + ESLint</div><div class="desc">Единый стиль кода</div></div></div>
+  </div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>3 / 10</span></div>
+</div>
+
+<!-- SLIDE 4: Kanban board -->
+<div class="slide shot-slide">
+  <div class="header">
+    <div class="section-label">Демо — Доска</div>
+    <h2>Kanban-доска с drag & drop</h2>
+  </div>
+  <img src="shots/board.png" alt="Kanban-доска">
+  <div class="shot-caption">5 колонок статусов · WIP-лимиты · фильтры · панель спринта · превью задачи справа</div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>4 / 10</span></div>
+</div>
+
+<!-- SLIDE 5: Task page -->
+<div class="slide shot-slide">
+  <div class="header">
+    <div class="section-label">Демо — Задача</div>
+    <h2>Страница задачи</h2>
+  </div>
+  <img src="shots/task.png" alt="Страница задачи">
+  <div class="shot-caption">Markdown-описание · чек-листы · таймер · промпт для ИИ-агента · экспорт</div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>5 / 10</span></div>
+</div>
+
+<!-- SLIDE 6: Quick Add -->
+<div class="slide shot-slide">
+  <div class="header">
+    <div class="section-label">Демо — Быстрое создание</div>
+    <h2>Quick Add с парсером токенов</h2>
+  </div>
+  <img src="shots/quick-add.png" alt="Quick Add модалка">
+  <div class="shot-caption">Горячая клавиша N · парсер @project #label !priority @date ?estimate · шаблоны задач</div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>6 / 10</span></div>
+</div>
+
+<!-- SLIDE 7: Settings -->
+<div class="slide shot-slide">
+  <div class="header">
+    <div class="section-label">Демо — Настройки</div>
+    <h2>Настройки и управление метками</h2>
+  </div>
+  <img src="shots/settings.png" alt="Настройки">
+  <div class="shot-caption">Темы (светлая/тёмная/системная) · смена пароля · CRUD меток · экспорт данных</div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>7 / 10</span></div>
+</div>
+
+<!-- SLIDE 8: Features -->
+<div class="slide">
+  <div class="section-label">Функциональность</div>
+  <h2>Возможности продукта</h2>
+  <p class="lead">От базового трекинга до генерации промптов для ИИ-агентов — полный цикл работы с задачами.</p>
+  <div class="features">
+    <div class="feature">
+      <div class="icon" style="background:rgba(99,102,241,0.15);color:#818cf8">📋</div>
+      <h3>Kanban-доска</h3>
+      <p>5 колонок, drag & drop через dnd-kit, WIP-лимиты, оптимистичные обновления, панель превью</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(52,211,153,0.15);color:#34d399">🤖</div>
+      <h3>Промпт для ИИ</h3>
+      <p>buildPrompt() собирает контекст проекта, стек, репозиторий и описание задачи в один промпт</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(251,191,36,0.15);color:#fbbf24">⚡</div>
+      <h3>Quick Add</h3>
+      <p>Парсер строки: @проект #метка !приоритет @дата ?оценка. Превью токенов перед созданием</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(34,211,238,0.15);color:#22d3ee">📊</div>
+      <h3>Спринты и отчёты</h3>
+      <p>Планирование спринтов, учёт времени, диаграммы, выявление застрявших задач, экспорт в Markdown</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(167,139,250,0.15);color:#a78bfa">🔗</div>
+      <h3>Связи задач</h3>
+      <p>blocks / related / duplicates, проверка циклических зависимостей, отображение блокеров</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(248,113,113,0.15);color:#f87171">📥</div>
+      <h3>Импорт/Экспорт</h3>
+      <p>JSON / Markdown / CSV, предпросмотр, конвертер произвольных списков, round-trip тесты</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(236,72,153,0.15);color:#ec4899">🏷️</div>
+      <h3>Метки и фильтры</h3>
+      <p>Цветные метки, фильтрация по статусу/приоритету/типу/дедлайну, сохранённые представления</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(139,92,246,0.15);color:#8b5cf6">⌨️</div>
+      <h3>Горячие клавиши</h3>
+      <p>N — новая задача, / — поиск, ? — справка, Command Palette (Ctrl+K), навигация j/k</p>
+    </div>
+    <div class="feature">
+      <div class="icon" style="background:rgba(52,211,153,0.15);color:#34d399">🌙</div>
+      <h3>Тёмная тема</h3>
+      <p>Мгновенное переключение, системная тема, шрифт Inter, компактные карточки</p>
+    </div>
+  </div>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>8 / 10</span></div>
+</div>
+
+<!-- SLIDE 9: Roadmap -->
+<div class="slide">
+  <div class="section-label">Roadmap</div>
+  <h2>5 этапов разработки</h2>
+  <p class="lead">26 задач, 90 подзадач. Каждый этап — самостоятельный инкремент с чёткими критериями готовности.</p>
+  <table class="stages">
+    <thead>
+      <tr><th>Этап</th><th>Задач</th><th>Фокус</th><th>Статус</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>0 — Каркас</strong></td><td>3</td>
+        <td>Next.js, Prisma, аутентификация, AppShell, темы</td>
+        <td><span class="status-backlog">BACKLOG</span></td>
+      </tr>
+      <tr>
+        <td><strong>1 — MVP</strong></td><td>8</td>
+        <td>Проекты, задачи, Kanban, метки, Quick Add, промпт для ИИ</td>
+        <td><span class="status-progress">IN_PROGRESS</span></td>
+      </tr>
+      <tr>
+        <td><strong>2 — Коммуникация</strong></td><td>6</td>
+        <td>Комментарии, история, связи, экспорт/импорт, уведомления</td>
+        <td><span class="status-todo">TODO</span></td>
+      </tr>
+      <tr>
+        <td><strong>3 — Ритм</strong></td><td>5</td>
+        <td>Спринты, учёт времени, отчёты, шаблоны, повторы</td>
+        <td><span class="status-todo">TODO</span></td>
+      </tr>
+      <tr>
+        <td><strong>4 — Доступность</strong></td><td>4</td>
+        <td>PWA, Command Palette, мобильная адаптация, Live Preview</td>
+        <td><span class="status-backlog">BACKLOG</span></td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="footer"><span>TaskTreker — Портфолио</span><span>9 / 10</span></div>
+</div>
+
+<!-- SLIDE 10: Quality -->
+<div class="slide">
+  <div class="section-label">Качество</div>
+  <h2>Инженерная культура</h2>
+  <p class="lead">Проект построен по принципам production-ready разработки.</p>
+  <div class="stats">
+    <div class="stat">
+      <div class="num">348</div>
+      <div class="label">автотестов (Vitest +<br>Playwright e2e)</div>
+    </div>
+    <div class="stat">
+      <div class="num">100%</div>
+      <div class="label">TypeScript strict,<br>Zod-валидация</div>
+    </div>
+    <div class="stat">
+      <div class="num">CI/CD</div>
+      <div class="label">GitHub Actions:<br>typecheck→lint→test→build</div>
+    </div>
+    <div class="stat">
+      <div class="num">3</div>
+      <div class="label">формата экспорта<br>с round-trip тестами</div>
+    </div>
+  </div>
+  <div class="features" style="margin-top:24px">
+    <div class="feature">
+      <h3>🔒 Безопасность</h3>
+      <p>argon2id для паролей, httpOnly cookies, CSRF-защита, валидация на каждом границе API</p>
+    </div>
+    <div class="feature">
+      <h3>📐 Архитектура</h3>
+      <p>App Router, Server Components, чистая бизнес-логика в src/lib, сервисный слой в src/server</p>
+    </div>
+    <div class="feature">
+      <h3>🧪 Тестирование</h3>
+      <p>Unit-тесты конвертеров, парсеров, компонентов + e2e-сценарии критичных путей</p>
+    </div>
+  </div>
+  <div class="footer">
+    <span>TaskTreker — Портфолио · github.com/TKonstantin21/TaskTreker</span>
+    <span>10 / 10</span>
+  </div>
+</div>
+
+</body>
+</html>
